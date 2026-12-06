@@ -9,6 +9,7 @@ import (
 	"net"
 	"net/netip"
 	"sync"
+	"syscall"
 	"time"
 
 	"golang.org/x/net/ipv4"
@@ -33,10 +34,12 @@ func Start(req Request) (*Session, error) {
 	if v6 {
 		udpNet = "udp6"
 	}
-	udp, err := net.DialUDP(udpNet, nil, net.UDPAddrFromAddrPort(netip.AddrPortFrom(remote, uint16(port))))
+	d := net.Dialer{Control: func(_, _ string, c syscall.RawConn) error { return setMark(c, req.Mark) }}
+	conn, err := d.Dial(udpNet, netip.AddrPortFrom(remote, uint16(port)).String())
 	if err != nil {
 		return nil, fmt.Errorf("pick a source address: %w", err)
 	}
+	udp := conn.(*net.UDPConn)
 	local := udp.LocalAddr().(*net.UDPAddr).AddrPort()
 	src := local.Addr().Unmap()
 
@@ -48,13 +51,16 @@ func Start(req Request) (*Session, error) {
 
 	var srcPort uint16
 	var icmpID uint16
-	switch req.Proto {
-	case "udp":
+	switch {
+	case req.SrcPort != 0 && req.Proto != "icmp":
+		udp.Close()
+		srcPort = req.SrcPort
+	case req.Proto == "udp":
 		// The connected UDP socket holds the source port; replies queue
 		// on it unread.
 		t.closers = append(t.closers, udp.Close)
 		srcPort = local.Port()
-	case "tcp":
+	case req.Proto == "tcp":
 		udp.Close()
 		fd, port, err := reserveTCPPort(src)
 		if err != nil {
@@ -93,6 +99,16 @@ func Start(req Request) (*Session, error) {
 		t.add(c, proto)
 		t.send = c
 	}
+	for _, rc := range t.conns {
+		if err := setMark(rc.c.(syscall.Conn), req.Mark); err != nil {
+			return fail(fmt.Errorf("set the firewall mark: %w", err))
+		}
+	}
+	if req.DF {
+		if err := setDF(t.send.(syscall.Conn), v6); err != nil {
+			return fail(fmt.Errorf("set don't fragment: %w", err))
+		}
+	}
 	if v6 {
 		t.setTTL = ipv6.NewPacketConn(t.send).SetHopLimit
 	} else {
@@ -100,6 +116,53 @@ func Start(req Request) (*Session, error) {
 	}
 	t.start()
 	return newSession(t, req, netip.AddrPortFrom(src, srcPort), icmpID), nil
+}
+
+// setMark sets SO_MARK on a socket; mark 0 leaves it alone.
+func setMark(c any, mark uint32) error {
+	if mark == 0 {
+		return nil
+	}
+	var rc syscall.RawConn
+	switch c := c.(type) {
+	case syscall.RawConn:
+		rc = c
+	case syscall.Conn:
+		var err error
+		if rc, err = c.SyscallConn(); err != nil {
+			return err
+		}
+	}
+	var serr error
+	err := rc.Control(func(fd uintptr) { serr = unix.SetsockoptInt(int(fd), unix.SOL_SOCKET, unix.SO_MARK, int(mark)) })
+	if err != nil {
+		return err
+	}
+	return serr
+}
+
+// setDF makes the kernel send with Don't Fragment set and without
+// fragmenting locally, regardless of its cached path MTU.
+func setDF(c syscall.Conn, v6 bool) error {
+	rc, err := c.SyscallConn()
+	if err != nil {
+		return err
+	}
+	var serr error
+	err = rc.Control(func(fd uintptr) {
+		if v6 {
+			serr = unix.SetsockoptInt(int(fd), unix.IPPROTO_IPV6, unix.IPV6_MTU_DISCOVER, unix.IPV6_PMTUDISC_PROBE)
+			if serr == nil {
+				serr = unix.SetsockoptInt(int(fd), unix.IPPROTO_IPV6, unix.IPV6_DONTFRAG, 1)
+			}
+			return
+		}
+		serr = unix.SetsockoptInt(int(fd), unix.IPPROTO_IP, unix.IP_MTU_DISCOVER, unix.IP_PMTUDISC_PROBE)
+	})
+	if err != nil {
+		return err
+	}
+	return serr
 }
 
 func protoICMPOf(v6 bool) int {

@@ -211,6 +211,14 @@ func checkWireGuard(s System) report.Requirement {
 			ifaces = append(ifaces, e.Name())
 		}
 	}
+	// Userspace implementations (wireguard-go, boringtun) leave a UAPI
+	// socket per interface.
+	socks, _ := os.ReadDir(s.path("/var/run/wireguard"))
+	for _, e := range socks {
+		if name, ok := strings.CutSuffix(e.Name(), ".sock"); ok {
+			ifaces = append(ifaces, name+" (userspace)")
+		}
+	}
 	switch {
 	case len(ifaces) > 0:
 		return ok("wireguard", "WireGuard interfaces: "+strings.Join(ifaces, ", "))

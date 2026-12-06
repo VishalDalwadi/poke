@@ -20,6 +20,7 @@ import (
 	"github.com/VishalDalwadi/poke/internal/report"
 	"github.com/VishalDalwadi/poke/internal/resolve"
 	"github.com/VishalDalwadi/poke/internal/target"
+	"github.com/VishalDalwadi/poke/internal/tunnel"
 )
 
 // Options configure a run.
@@ -71,9 +72,15 @@ func Probe(ctx context.Context, p *target.Probe, opts Options) *report.Report {
 
 	local := localpath.Check(nw, res.Addr)
 
-	// The path probe's sockets are opened here, on the calling goroutine,
-	// so they live in the same network namespace as everything else.
+	// Sockets for the path probes are opened here, on the calling
+	// goroutine, so they live in the same network namespace as everything
+	// else; the probes then run alongside the application check.
+	tun := startTunnel(ctx, nw, local, res.Addr, opts)
 	sess, skipPath := startPath(p, res.Addr, local, opts)
+	if sess != nil && tun.before.Verdict != "" {
+		sess.Close()
+		sess, skipPath = nil, "the tunnel drops the traffic (see the tunnel findings)"
+	}
 
 	flow := platform.Flow{Proto: string(p.Transport()), Remote: res.Addr, RemotePort: p.Port}
 	tr := startTracing(nw, flow, opts.NoTrace)
@@ -99,6 +106,12 @@ func Probe(ctx context.Context, p *target.Probe, opts Options) *report.Report {
 	}
 
 	fw := firewall.Analyze(tr.stop(nw))
+	tunAfter := tun.finish()
+	if tunAfter.Verdict != "" && sess != nil {
+		// Probes into a tunnel without a session go nowhere; their
+		// silence says nothing about the hops beyond it.
+		path = pathprobe.Skipped("the tunnel has no working session, so nothing went through it (see the tunnel findings)")
+	}
 
 	// The neighbour entry is only meaningful once the kernel has tried to
 	// send something, so it is read after the application check.
@@ -110,6 +123,12 @@ func Probe(ctx context.Context, p *target.Probe, opts Options) *report.Report {
 	}
 
 	for _, f := range local.Findings {
+		r.Add(f)
+	}
+	for _, f := range tun.findings {
+		r.Add(f)
+	}
+	for _, f := range tunAfter.Findings {
 		r.Add(f)
 	}
 	for _, f := range fw.Findings {
@@ -131,7 +150,7 @@ func Probe(ctx context.Context, p *target.Probe, opts Options) *report.Report {
 				continue
 			}
 			switch f.Stage {
-			case report.StageKernel, report.StageFirewall:
+			case report.StageKernel, report.StageFirewall, report.StageTunnel:
 				r.Findings[i].Status = report.StatusWarn
 			case report.StagePath:
 				r.Findings[i].Status = report.StatusWarn
@@ -144,19 +163,102 @@ func Probe(ctx context.Context, p *target.Probe, opts Options) *report.Report {
 		r.Verdict, r.Cause, r.Hint = app.Verdict, app.Cause, app.Hint
 	case local.Blocked():
 		r.Verdict, r.Cause, r.Hint = local.Verdict, local.Cause, local.Hint
+	case tun.before.Verdict != "":
+		r.Verdict, r.Cause, r.Hint = tun.before.Verdict, tun.before.Cause, tun.before.Hint
 	case fw.Verdict != "":
 		r.Verdict, r.Cause, r.Hint = fw.Verdict, fw.Cause, fw.Hint
+	case tunAfter.Verdict == report.VerdictBlocked:
+		r.Verdict, r.Cause, r.Hint = tunAfter.Verdict, tunAfter.Cause, tunAfter.Hint
 	case path.Verdict == report.VerdictBlocked:
 		r.Verdict, r.Cause, r.Hint = path.Verdict, path.Cause, path.Hint
+	case tunAfter.Verdict != "" && app.Verdict != report.VerdictBlocked:
+		r.Verdict, r.Cause, r.Hint = tunAfter.Verdict, tunAfter.Cause, tunAfter.Hint
+		r.NextCommand = tunAfter.NextCommand
 	case app.Verdict == report.VerdictUnreachableUnknown && path.Silent:
 		r.Verdict, r.Cause, r.Hint = app.Verdict, path.Cause, path.Hint
 	default:
 		r.Verdict, r.Cause, r.Hint = app.Verdict, app.Cause, app.Hint
 	}
-	if r.Verdict == report.VerdictUnreachableUnknown {
+	if r.Verdict == report.VerdictUnreachableUnknown && r.NextCommand == "" {
 		r.NextCommand = p.ListenCommand()
 	}
 	return r
+}
+
+// tunnelRun is the tunnel inspection around the application check.
+type tunnelRun struct {
+	insp     tunnel.Inspector
+	findings []report.Finding
+	before   tunnel.Result
+	outer    chan *tunnel.OuterResult
+}
+
+// startTunnel inspects the egress interface if it is a tunnel and starts
+// probing its outer path.
+func startTunnel(ctx context.Context, nw platform.Net, local localpath.Result, dest netip.Addr, opts Options) *tunnelRun {
+	t := &tunnelRun{}
+	if local.Blocked() || local.Link.Index == 0 {
+		return t
+	}
+	t.insp, t.findings = tunnel.New(nw, local.Link, dest)
+	if t.insp == nil {
+		return t
+	}
+	t.before = t.insp.Before()
+	t.findings = append(t.findings, t.before.Findings...)
+	op, ok := t.insp.Outer()
+	if !ok || t.before.Verdict != "" || opts.NoPath {
+		return t
+	}
+	o := &tunnel.OuterResult{Local: localpath.Check(tunnel.OuterNet(nw, op.Req.Mark), op.Req.Remote)}
+	for _, f := range o.Local.Findings {
+		if f.Stage == report.StageRoute && f.Status == report.StatusOK {
+			f.Stage = report.StageTunnel
+			f.Summary = "outer path: " + f.Summary
+			t.findings = append(t.findings, f)
+		}
+	}
+	var small, full *pathprobe.Session
+	if !o.Local.Blocked() && o.Local.Link.Index != local.Link.Index {
+		small, o.PathErr = pathprobe.Start(op.Req)
+		if small != nil && op.MTUSize > 0 {
+			req := op.Req
+			req.Size, req.DF = op.MTUSize, true
+			full, _ = pathprobe.Start(req)
+		}
+	}
+	t.outer = make(chan *tunnel.OuterResult, 1)
+	go func() {
+		if small != nil {
+			pr := small.Run(ctx)
+			o.Path = &pr
+			if full != nil {
+				if last, ok := pr.LastAnswer(); ok {
+					// One past the last hop that answers, so that hop
+					// has to forward a full-size packet.
+					full.SetMaxHops(last.TTL + 1)
+					mr := full.Run(ctx)
+					o.MTU = &mr
+				} else {
+					full.Close()
+				}
+			}
+		}
+		t.outer <- o
+	}()
+	return t
+}
+
+// finish re-checks the tunnel once the traffic was sent.
+func (t *tunnelRun) finish() tunnel.Result {
+	if t.insp == nil {
+		return tunnel.Result{}
+	}
+	var o *tunnel.OuterResult
+	if t.outer != nil {
+		o = <-t.outer
+	}
+	return t.insp.After(o)
 }
 
 // startPath opens the path probe's sockets, or says why it won't run.

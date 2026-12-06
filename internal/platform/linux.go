@@ -80,8 +80,11 @@ func routeType(t int) RouteType {
 }
 
 // RouteGet implements Net.
-func (l *Linux) RouteGet(dst netip.Addr) (Route, error) {
-	routes, err := l.h.RouteGet(dst.AsSlice())
+func (l *Linux) RouteGet(dst netip.Addr) (Route, error) { return l.RouteGetMark(dst, 0) }
+
+// RouteGetMark implements MarkedRouter.
+func (l *Linux) RouteGetMark(dst netip.Addr, mark uint32) (Route, error) {
+	routes, err := l.h.RouteGetWithOptions(dst.AsSlice(), &netlink.RouteGetOptions{Mark: mark})
 	if err != nil {
 		// Reject routes make RTM_GETROUTE fail with an errno matching the
 		// route type: EINVAL for blackhole, EACCES for prohibit and
@@ -106,7 +109,7 @@ func (l *Linux) RouteGet(dst netip.Addr) (Route, error) {
 	// address is chosen, so source-based policy rules apply to the real
 	// traffic. Do the same.
 	if nr.Src != nil && nr.Type == unix.RTN_UNICAST {
-		if again, err := l.h.RouteGetWithOptions(dst.AsSlice(), &netlink.RouteGetOptions{SrcAddr: nr.Src}); err == nil && len(again) > 0 {
+		if again, err := l.h.RouteGetWithOptions(dst.AsSlice(), &netlink.RouteGetOptions{SrcAddr: nr.Src, Mark: mark}); err == nil && len(again) > 0 {
 			src, proto := nr.Src, nr.Protocol
 			nr = again[0]
 			if nr.Src == nil {
@@ -281,6 +284,12 @@ func (l *Linux) LinkByIndex(index int) (Link, error) {
 		State:   LinkState(strings.ToLower(a.OperState.String())),
 		MTU:     a.MTU,
 		NoARP:   a.RawFlags&unix.IFF_NOARP != 0 || a.Flags&net.FlagLoopback != 0 || a.Flags&net.FlagPointToPoint != 0,
+	}
+	if tt, ok := nl.(*netlink.Tuntap); ok {
+		link.Kind = "tun"
+		if tt.Mode == netlink.TUNTAP_MODE_TAP {
+			link.Kind = "tap"
+		}
 	}
 	if a.MasterIndex != 0 {
 		if m, err := l.h.LinkByIndex(a.MasterIndex); err == nil {

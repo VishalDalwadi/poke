@@ -35,6 +35,7 @@ type event struct {
 	reply    Reply
 	icmpType int
 	icmpCode int
+	mtu      int
 	at       time.Time
 }
 
@@ -57,6 +58,7 @@ type codec struct {
 	icmpID     uint16
 	payload    func(id uint16) []byte
 	echoesID   bool
+	size       int
 	udpSumToID map[uint16]uint16
 }
 
@@ -123,6 +125,13 @@ func (c *codec) udpPayload(id uint16) []byte {
 
 func (c *codec) buildUDP(id uint16) []byte {
 	payload := c.udpPayload(id)
+	ipHeader := 20
+	if c.v6 {
+		ipHeader = 40
+	}
+	if pad := c.size - ipHeader - 8 - len(payload); pad > 0 {
+		payload = append(payload, make([]byte, pad)...)
+	}
 	b := make([]byte, 8+len(payload))
 	binary.BigEndian.PutUint16(b[0:], c.sport)
 	binary.BigEndian.PutUint16(b[2:], c.dport)
@@ -226,6 +235,13 @@ func (c *codec) matchICMP(ev event, d []byte) (event, bool) {
 	ev.reply = classifyICMP(c.v6, typ, code)
 	if ev.reply == "" {
 		return ev, false
+	}
+	if ev.reply == ReplyPacketTooBig {
+		if c.v6 {
+			ev.mtu = int(binary.BigEndian.Uint32(d[4:]))
+		} else {
+			ev.mtu = int(binary.BigEndian.Uint16(d[6:]))
+		}
 	}
 	inner := d[8:]
 	var l4 []byte

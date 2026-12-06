@@ -71,6 +71,17 @@ type Request struct {
 	ReplyEchoesID bool
 	// MaxHops is the highest TTL sent; 0 means 30.
 	MaxHops int
+	// SrcPort, if set, is the TCP or UDP source port to send from instead
+	// of a reserved one: the WireGuard device's port for its outer path,
+	// so firewalls treat the probes like its traffic.
+	SrcPort uint16
+	// Mark is the firewall mark to put on the probes (SO_MARK), so they
+	// are routed like a WireGuard device's own packets.
+	Mark uint32
+	// Size pads UDP probes to this many bytes of IP packet, and DF sets
+	// Don't Fragment: a path MTU probe.
+	Size int
+	DF   bool
 }
 
 // Hop is the answer for one TTL.
@@ -80,7 +91,9 @@ type Hop struct {
 	Reply Reply
 	// ICMPType and ICMPCode are set for ICMP replies.
 	ICMPType, ICMPCode int
-	RTT                time.Duration
+	// MTU is the next-hop MTU of a packet-too-big reply.
+	MTU int
+	RTT time.Duration
 	// Retried is true when only the second probe got an answer.
 	Retried bool
 }
@@ -131,6 +144,9 @@ type Session struct {
 // not meant for any socket, so the firewall analysis leaves them out.
 func (s *Session) LocalPort() uint16 { return s.src.Port() }
 
+// SetMaxHops changes the highest TTL a session that hasn't run will send.
+func (s *Session) SetMaxHops(n int) { s.req.MaxHops = n }
+
 // Close releases the sockets of a session that will not run.
 func (s *Session) Close() error { return s.tr.Close() }
 
@@ -147,7 +163,7 @@ func newSession(tr Transport, req Request, src netip.AddrPort, icmpID uint16) *S
 		codec: &codec{
 			proto: req.Proto, v6: remote.Is6(), src: src.Addr(), dst: remote,
 			sport: src.Port(), dport: req.Port, icmpID: icmpID,
-			payload: req.Payload, echoesID: req.ReplyEchoesID,
+			payload: req.Payload, echoesID: req.ReplyEchoesID, size: req.Size,
 		},
 		window:    5,
 		roundWait: time.Second,
@@ -207,7 +223,7 @@ func (s *Session) Run(ctx context.Context) Result {
 			return
 		}
 		got[sn.ttl] = Hop{TTL: sn.ttl, Addr: ev.from, Reply: ev.reply, ICMPType: ev.icmpType, ICMPCode: ev.icmpCode,
-			RTT: ev.at.Sub(sn.at), Retried: sn.attempt > 0}
+			MTU: ev.mtu, RTT: ev.at.Sub(sn.at), Retried: sn.attempt > 0}
 		lastAnswer = max(lastAnswer, sn.ttl)
 		if ev.reply.direct() || ev.reply.unreachable() || ev.from == s.codec.dst && ev.reply != ReplyTimeExceeded {
 			if endTTL == 0 || sn.ttl < endTTL {

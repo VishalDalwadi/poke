@@ -46,6 +46,7 @@ func Plan(p *target.Probe, opts PlanOptions) []report.Finding {
 
 	add(report.StageRoute, "would look up the route, policy rules and source address for the destination")
 	add(report.StageInterface, "would check the egress interface's state, MTU and next hop, and inspect it if it is a WireGuard tunnel, bridge or veth")
+	add(report.StageTunnel, "if the egress interface is a WireGuard tunnel, would check which peer's AllowedIPs carry the destination, its endpoint and handshake, and probe the outer path to the endpoint hop by hop, with a full-size packet for the path MTU")
 
 	if opts.NoTrace {
 		add(report.StageFirewall, "firewall not checked: --no-trace given")

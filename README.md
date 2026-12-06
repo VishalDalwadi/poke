@@ -12,6 +12,8 @@ Give it a target and it works out what to send and how, walks the path from your
 poke [flags] <target>     diagnose traffic from this machine to a target
 poke listen [flags]       report poke traffic arriving at, or passing through, this machine
 poke doctor               check privileges and dependencies
+poke install              install this binary on your PATH
+poke uninstall            undo poke install
 poke version
 ```
 
@@ -37,12 +39,12 @@ make               # bin/poke for this machine
 make cross         # bin/poke-<os>-<arch> for Linux, macOS and Windows (amd64, arm64)
 make test
 make clean
-make install       # Linux/macOS: ~/.local/bin (BINDIR=...), Windows: %LOCALAPPDATA%\Programs\poke
-make uninstall     # removes the binary and the PATH entry make install added
-make setcap        # Linux: let the installed poke run its checks without sudo
+
+bin/poke install   # or: sudo bin/poke install
+poke uninstall
 ```
 
-`make install` adds the install directory to your PATH only when it isn't there already: a marked line in your shell's startup file on Linux and macOS, the user PATH on Windows. `make uninstall` removes exactly that.
+`poke install` copies the binary to `~/.local/bin` (`/usr/local/bin` as root, `%LOCALAPPDATA%\Programs\poke` on Windows, or `--dir`). If that directory isn't on your PATH, it adds a marked line to your shell's startup file, or the directory to your user PATH on Windows. Run as root on Linux, it also grants the capabilities poke uses, so later runs don't need sudo. It records what it changed, and `poke uninstall` undoes exactly that.
 
 ## License
 

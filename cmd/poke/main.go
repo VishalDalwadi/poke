@@ -28,6 +28,10 @@ func run(args []string, stdout, stderr io.Writer) int {
 			return runListen(args[1:], stdout, stderr)
 		case "doctor":
 			return runDoctor(args[1:], stdout, stderr)
+		case "install":
+			return runInstall(args[1:], stdout, stderr)
+		case "uninstall":
+			return runUninstall(args[1:], stdout, stderr)
 		case "version":
 			fmt.Fprintf(stdout, "poke %s\n", pokeVersion())
 			return 0
@@ -45,6 +49,8 @@ Usage:
   poke [flags] <target>     diagnose traffic from this machine to a target
   poke listen [flags]       report poke traffic arriving at, or passing through, this machine
   poke doctor               check privileges and dependencies
+  poke install              install this binary on your PATH
+  poke uninstall            undo poke install
   poke version              print the version
 
 Targets:

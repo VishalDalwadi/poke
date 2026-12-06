@@ -19,6 +19,7 @@ type dropwatchConfig struct {
 	Proto  uint8
 	Port   uint16
 	Addr   [16]uint8
+	Netns  uint32
 }
 
 // Names of all BPF objects in the ELF.

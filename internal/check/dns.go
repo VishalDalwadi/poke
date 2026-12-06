@@ -55,31 +55,56 @@ func dnsQuestion(p *target.Probe) (dnsmessage.Name, dnsmessage.Type, error) {
 	return n, qtype, err
 }
 
+// PathPayload returns the UDP payload the path probe should send for p, as
+// a function of the probe ID, so the destination answers the probe like
+// real traffic. It returns nil when the default marker payload will do.
+// For DNS it is a real query whose DNS ID is the probe ID.
+func PathPayload(p *target.Probe, pokeVersion string) func(id uint16) []byte {
+	if p.Template.Name != "dns" {
+		return nil
+	}
+	name, qtype, err := dnsQuestion(p)
+	if err != nil {
+		return nil
+	}
+	return func(id uint16) []byte {
+		msg, err := buildDNSQueryID(name, qtype, id, pokeVersion)
+		if err != nil {
+			return nil
+		}
+		return msg
+	}
+}
+
 func buildDNSQuery(name dnsmessage.Name, qtype dnsmessage.Type, pokeVersion string) (uint16, []byte, error) {
 	id := uint16(rand.N(1 << 16))
+	msg, err := buildDNSQueryID(name, qtype, id, pokeVersion)
+	return id, msg, err
+}
+
+func buildDNSQueryID(name dnsmessage.Name, qtype dnsmessage.Type, id uint16, pokeVersion string) ([]byte, error) {
 	b := dnsmessage.NewBuilder(nil, dnsmessage.Header{ID: id, RecursionDesired: true})
 	b.EnableCompression()
 	if err := b.StartQuestions(); err != nil {
-		return 0, nil, err
+		return nil, err
 	}
 	if err := b.Question(dnsmessage.Question{Name: name, Type: qtype, Class: dnsmessage.ClassINET}); err != nil {
-		return 0, nil, err
+		return nil, err
 	}
 	if err := b.StartAdditionals(); err != nil {
-		return 0, nil, err
+		return nil, err
 	}
 	var opt dnsmessage.ResourceHeader
 	if err := opt.SetEDNS0(1232, dnsmessage.RCodeSuccess, false); err != nil {
-		return 0, nil, err
+		return nil, err
 	}
 	err := b.OPTResource(opt, dnsmessage.OPTResource{Options: []dnsmessage.Option{
 		{Code: marker.EDNSOptionCode, Data: marker.EDNSOptionData(pokeVersion)},
 	}})
 	if err != nil {
-		return 0, nil, err
+		return nil, err
 	}
-	msg, err := b.Finish()
-	return id, msg, err
+	return b.Finish()
 }
 
 func checkDNS(ctx context.Context, env Env, p *target.Probe, addr netip.Addr) Result {

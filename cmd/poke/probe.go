@@ -24,6 +24,7 @@ type probeFlags struct {
 	json      bool
 	remoteCmd bool
 	noTrace   bool
+	noPath    bool
 	dryRun    bool
 }
 
@@ -40,6 +41,7 @@ func runProbe(args []string, stdout, stderr io.Writer) int {
 	fs.BoolVar(&f.json, "json", false, "print the full report as JSON")
 	fs.BoolVar(&f.remoteCmd, "remote-cmd", false, "print the poke listen command to run on the forwarding or destination machine, and exit")
 	fs.BoolVar(&f.noTrace, "no-trace", false, "don't add firewall trace rules or load eBPF programs (less detail)")
+	fs.BoolVar(&f.noPath, "no-path", false, "don't send the hop-by-hop path probe")
 	fs.BoolVar(&f.dryRun, "dry-run", false, "explain what poke would do without sending anything")
 	fs.Usage = func() {
 		fmt.Fprint(stderr, "Usage: poke [flags] <target>\n\nFlags:\n")
@@ -88,12 +90,12 @@ func runProbe(args []string, stdout, stderr io.Writer) int {
 		r = report.New(report.ModeProbe, pokeVersion())
 		r.Probe = p.Report()
 		r.StartedAt = started.UTC()
-		r.Findings = explain.Plan(p, explain.PlanOptions{NoTrace: f.noTrace})
+		r.Findings = explain.Plan(p, explain.PlanOptions{NoTrace: f.noTrace, NoPath: f.noPath})
 		r.NextCommand = p.ListenCommand()
 		r.Verdict = report.VerdictNotRun
 		r.Cause = "dry run, nothing was sent"
 	} else {
-		r = runpkg.Probe(context.Background(), p, runpkg.Options{PokeVersion: pokeVersion(), NoTrace: f.noTrace})
+		r = runpkg.Probe(context.Background(), p, runpkg.Options{PokeVersion: pokeVersion(), NoTrace: f.noTrace, NoPath: f.noPath})
 	}
 
 	r.Environment = doctor.Check(pokeVersion()).Requirements

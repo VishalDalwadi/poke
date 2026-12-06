@@ -136,3 +136,55 @@ func TestNoTraceSkipsFirewall(t *testing.T) {
 		}
 	})
 }
+
+func nftIn(t *testing.T, ns, home netnstest.NS, ruleset string) {
+	t.Helper()
+	ns.Do(home, func() { nft(t, ruleset) })
+}
+
+func TestPathThroughRouter(t *testing.T) {
+	netnstest.Run(t, func(ns netnstest.NS) {
+		r := netnstest.NewRouted(t, ns)
+		var ln net.Listener
+		r.Server.Do(ns, func() {
+			var err error
+			ln, err = net.Listen("tcp", "10.2.0.2:8080")
+			netnstest.Must(t, err)
+		})
+		defer ln.Close()
+		for _, input := range []string{"10.2.0.2:8080", "icmp://10.2.0.2"} {
+			rep := probeIn(t, ns, input, 3*time.Second)
+			if rep.Verdict != report.VerdictReachable || len(rep.Hops) != 2 || rep.Hops[0].Addr != "10.1.0.2" || rep.Hops[1].Addr != "10.2.0.2" {
+				t.Errorf("%s: verdict %s cause %q hops %+v", input, rep.Verdict, rep.Cause, rep.Hops)
+			}
+			for _, f := range rep.Findings {
+				if f.Status == report.StatusFail || f.Status == report.StatusWarn {
+					t.Errorf("%s: unexpected finding %+v", input, f)
+				}
+			}
+		}
+	})
+}
+
+func TestPathSilentAfterRouter(t *testing.T) {
+	netnstest.Run(t, func(ns netnstest.NS) {
+		r := netnstest.NewRouted(t, ns)
+		nftIn(t, r.Router, ns, "table inet f { chain pass { type filter hook forward priority 0; policy drop; }; }")
+		rep := probeIn(t, ns, "10.2.0.2:443", 4*time.Second)
+		if rep.Verdict != report.VerdictUnreachableUnknown || !strings.Contains(rep.Cause, "goes dark after hop 1 (10.1.0.2)") ||
+			!strings.Contains(rep.Hint, "poke listen on 10.1.0.2") || rep.NextCommand == "" {
+			t.Errorf("verdict %s cause %q hint %q next %q\nfindings %+v", rep.Verdict, rep.Cause, rep.Hint, rep.NextCommand, rep.Findings)
+		}
+	})
+}
+
+func TestPathRejectedByRouter(t *testing.T) {
+	netnstest.Run(t, func(ns netnstest.NS) {
+		r := netnstest.NewRouted(t, ns)
+		nftIn(t, r.Router, ns, "table inet f { chain pass { type filter hook forward priority 0; udp dport 53 reject with icmpx admin-prohibited; }; }")
+		rep := probeIn(t, ns, "dns://10.2.0.2", 3*time.Second)
+		if rep.Verdict != report.VerdictBlocked || !strings.Contains(rep.Cause, "hop 1 (10.1.0.2) rejected udp/53 to 10.2.0.2 with ICMP administratively prohibited") {
+			t.Errorf("verdict %s cause %q\nfindings %+v", rep.Verdict, rep.Cause, rep.Findings)
+		}
+	})
+}

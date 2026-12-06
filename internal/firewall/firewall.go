@@ -6,6 +6,7 @@ package firewall
 import (
 	"fmt"
 	"net/netip"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -28,6 +29,13 @@ type Input struct {
 	ConntrackErr error
 	// Skipped is set when tracing was turned off (--no-trace).
 	Skipped string
+	// IgnorePort is a local port whose packets are left out: the path
+	// probe's, whose replies the kernel drops on purpose (no socket).
+	IgnorePort uint16
+	// IgnoreStrayEchoReplies leaves out echo replies no socket wanted:
+	// the ICMP path probe sends from a raw socket, so the kernel's ping
+	// code finds no socket for its replies and drops them.
+	IgnoreStrayEchoReplies bool
 }
 
 // Result is the analysis.
@@ -58,10 +66,27 @@ func Analyze(in Input) Result {
 			Summary: "kernel drops not watched: " + in.Skipped})
 		return res
 	}
+	if in.IgnorePort != 0 {
+		in.Events = slices.DeleteFunc(slices.Clone(in.Events), func(ev platform.FirewallEvent) bool { return ignored(ev.Packet, in.IgnorePort) })
+		in.Drops = slices.DeleteFunc(slices.Clone(in.Drops), func(d platform.Drop) bool { return ignored(d.Packet, in.IgnorePort) })
+	}
+	if in.IgnoreStrayEchoReplies {
+		in.Drops = slices.DeleteFunc(slices.Clone(in.Drops), func(d platform.Drop) bool {
+			return d.Reason == "NO_SOCKET" && d.Packet.Direction == platform.Incoming && (d.Packet.ICMPType == 0 || d.Packet.ICMPType == 129)
+		})
+	}
 	firewallFindings(&res, in)
 	conntrackFinding(&res, in)
 	kernelFindings(&res, in)
 	return res
+}
+
+// ignored reports whether p belongs to the local port port.
+func ignored(p platform.Packet, port uint16) bool {
+	if p.Direction == platform.Incoming {
+		return p.DstPort == port
+	}
+	return p.SrcPort == port
 }
 
 func endpoint(a netip.Addr, port uint16) string {

@@ -41,6 +41,7 @@ Shared flags for `poke <target>`:
 | `--json` | print the full report as JSON |
 | `--remote-cmd` | print the `poke listen` command to run on the forwarding or destination machine for this target |
 | `--no-trace` | don't touch the firewall or load eBPF; less detail |
+| `--no-path` | don't send the hop-by-hop path probe |
 | `--dry-run` | explain what poke would check without sending anything (EXPLAIN without ANALYZE) |
 
 ## 3. Targets and checks

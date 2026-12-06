@@ -64,3 +64,26 @@ const EDNSOptionCode = 65428
 func EDNSOptionData(pokeVersion string) []byte {
 	return []byte("poke/" + pokeVersion)
 }
+
+// TCP SYNs that poke builds itself (the path probe) carry two marks that
+// survive NAT and middleboxes that leave options alone: the high 16 bits of
+// the initial sequence number are SYNSeqPrefix, and the TCP timestamp
+// option's TSval is SYNTSval. The low 16 bits of the sequence number are
+// free for the sender's own use.
+const (
+	SYNSeqPrefix uint16 = 0x504B     // "PK"
+	SYNTSval     uint32 = 0x504F4B45 // "POKE"
+)
+
+// SYNSeq returns a marked initial sequence number carrying low.
+func SYNSeq(low uint16) uint32 { return uint32(SYNSeqPrefix)<<16 | uint32(low) }
+
+// IsMarkedSYN reports whether a SYN's sequence number and timestamp carry
+// the poke marks. tsval is 0 if the SYN had no timestamp option; then the
+// sequence number alone decides, which is weaker.
+func IsMarkedSYN(seq, tsval uint32) bool {
+	if uint16(seq>>16) != SYNSeqPrefix {
+		return false
+	}
+	return tsval == 0 || tsval == SYNTSval
+}

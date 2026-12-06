@@ -4,7 +4,7 @@
 
 Give it a target and it works out what to send and how, walks the path from your machine outwards (DNS, route, interface, WireGuard tunnel, local firewall, each hop, the application), and tells you where and why traffic stops. When it can't know, it says so.
 
-> Status: early development, Linux first. Today poke resolves the target and runs the end-to-end check for each protocol (TCP connect, UDP reply, ICMP echo, DNS NOERROR, HTTP 2xx, SSH banner), checks the local path on Linux (route after policy rules, source address, egress interface, next-hop ARP/NDP, reverse path filter), and traces the probe through this machine's firewall and kernel: the nftables or iptables-nft rule or chain policy that dropped it, the kernel's own drop reason (via eBPF), and conntrack state and NAT. `--dry-run` explains what the later stages will check; tunnel and hop-by-hop stages arrive milestone by milestone. `poke doctor` lists what poke can and cannot see on this machine. See [docs/plan.md](docs/plan.md).
+> Status: early development, Linux first. Today poke resolves the target and runs the end-to-end check for each protocol (TCP connect, UDP reply, ICMP echo, DNS NOERROR, HTTP 2xx, SSH banner), checks the local path on Linux (route after policy rules, source address, egress interface, next-hop ARP/NDP, reverse path filter), and traces the probe through this machine's firewall and kernel: the nftables or iptables-nft rule or chain policy that dropped it, the kernel's own drop reason (via eBPF), and conntrack state and NAT. A hop-by-hop path probe sends the real protocol to the real port with increasing TTL and names the hop that rejected the traffic, or the last hop that answered before it went dark. `--dry-run` explains what the later stages will check; tunnel, path MTU and listen stages arrive milestone by milestone. `poke doctor` lists what poke can and cannot see on this machine. See [docs/plan.md](docs/plan.md).
 
 ## Usage
 
@@ -28,7 +28,7 @@ Targets:
 | `http://...`, `https://...` | HTTP GET, success on 2xx; redirects are reported, not followed |
 | `ssh://host[:port]` | SSH banner |
 
-Flags: `--proto tcp|udp|icmp`, `-4` / `-6`, `--timeout 5s`, `-v` / `--verbose`, `--json`, `--remote-cmd`, `--no-trace`, `--dry-run`.
+Flags: `--proto tcp|udp|icmp`, `-4` / `-6`, `--timeout 5s`, `-v` / `--verbose`, `--json`, `--remote-cmd`, `--no-trace`, `--no-path`, `--dry-run`.
 
 Exit codes: 0 reachable, 1 blocked, 2 unreachable (cause unknown), 3 usage error, 4 missing privileges or not supported.
 

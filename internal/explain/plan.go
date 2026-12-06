@@ -14,6 +14,8 @@ import (
 type PlanOptions struct {
 	// NoTrace means poke must not add firewall trace rules or load eBPF.
 	NoTrace bool
+	// NoPath means poke must not send the hop-by-hop path probe.
+	NoPath bool
 }
 
 // Plan describes, one finding per stage, what a run would do for the probe
@@ -53,13 +55,15 @@ func Plan(p *target.Probe, opts PlanOptions) []report.Finding {
 		add(report.StageKernel, "would watch for kernel drops of the probe's flow with eBPF")
 	}
 
-	switch p.Transport() {
-	case target.ICMP:
-		add(report.StagePath, "would send ICMP echo requests with TTL 1, 2, 3, ... and record each hop")
-	case target.TCP:
-		add(report.StagePath, "would send TCP SYNs to port %d with TTL 1, 2, 3, ... and record each hop", p.Port)
-	case target.UDP:
-		add(report.StagePath, "would send UDP datagrams to port %d with TTL 1, 2, 3, ... and record each hop", p.Port)
+	switch {
+	case opts.NoPath:
+		add(report.StagePath, "path not probed: --no-path given")
+	case p.Transport() == target.ICMP:
+		add(report.StagePath, "would send marked ICMP echo requests with TTL 1, 2, 3, ... and record each hop")
+	case p.Transport() == target.TCP:
+		add(report.StagePath, "would send marked TCP SYNs to port %d with TTL 1, 2, 3, ... and record each hop", p.Port)
+	case p.Transport() == target.UDP:
+		add(report.StagePath, "would send marked UDP datagrams to port %d with TTL 1, 2, 3, ... and record each hop", p.Port)
 	}
 
 	add(report.StageApp, "would count it a success on %s", p.Template.Success)

@@ -115,3 +115,111 @@ func VethPair(t *testing.T, h *netlink.Handle) netlink.Link {
 	t.Fatal("veth0 never got carrier")
 	return nil
 }
+
+// Peer creates another network namespace with lo up, without moving the
+// calling thread into it. Call it from inside Run. The namespace goes away
+// when the test ends.
+func Peer(t *testing.T) NS {
+	t.Helper()
+	cur, err := netns.Get()
+	Must(t, err)
+	defer cur.Close()
+	ns, err := netns.New()
+	if err != nil {
+		t.Fatalf("create a network namespace: %v", err)
+	}
+	if err := netns.Set(cur); err != nil {
+		// The thread is stuck in the wrong namespace; nothing else in
+		// the test can be trusted.
+		panic(err)
+	}
+	h, err := netlink.NewHandleAt(ns)
+	Must(t, err)
+	t.Cleanup(func() {
+		h.Close()
+		ns.Close()
+	})
+	lo, err := h.LinkByName("lo")
+	Must(t, err)
+	Must(t, h.LinkSetUp(lo))
+	return NS{H: h, FD: int(ns)}
+}
+
+// Do runs f with the calling thread in ns, then moves it back to home.
+// Sockets f opens stay in ns; programs it starts run in ns.
+func (ns NS) Do(home NS, f func()) {
+	if err := netns.Set(netns.NsHandle(ns.FD)); err != nil {
+		panic(err)
+	}
+	defer func() {
+		if err := netns.Set(netns.NsHandle(home.FD)); err != nil {
+			panic(err)
+		}
+	}()
+	f()
+}
+
+// Sysctl writes a sysctl in ns, such as "net/ipv4/ip_forward".
+func (ns NS) Sysctl(t *testing.T, home NS, key, value string) {
+	t.Helper()
+	ns.Do(home, func() {
+		Must(t, os.WriteFile("/proc/sys/"+key, []byte(value), 0o644))
+	})
+}
+
+// Routed is a client, a router and a server:
+//
+//	client 10.1.0.1/24 (a0) -- (b0) 10.1.0.2/24 router 10.2.0.1/24 (b1) -- (c0) 10.2.0.2/24 server
+//
+// The client and server route everything through the router, which
+// forwards. Call it from inside Run: the namespace Run created is the
+// client.
+type Routed struct {
+	Client, Router, Server NS
+}
+
+// NewRouted builds the topology.
+func NewRouted(t *testing.T, client NS) Routed {
+	t.Helper()
+	r := Routed{Client: client, Router: Peer(t), Server: Peer(t)}
+	pair(t, client, "a0", "10.1.0.1/24", r.Router, "b0", "10.1.0.2/24")
+	pair(t, r.Router, "b1", "10.2.0.1/24", r.Server, "c0", "10.2.0.2/24")
+	r.Router.Sysctl(t, client, "net/ipv4/ip_forward", "1")
+	Must(t, client.H.RouteAdd(&netlink.Route{Gw: net.ParseIP("10.1.0.2")}))
+	Must(t, r.Server.H.RouteAdd(&netlink.Route{Gw: net.ParseIP("10.2.0.1")}))
+	return r
+}
+
+// pair creates a veth pair between two namespaces, with addresses, and
+// waits until both ends are up.
+func pair(t *testing.T, a NS, aName, aAddr string, b NS, bName, bAddr string) {
+	t.Helper()
+	Must(t, a.H.LinkAdd(&netlink.Veth{LinkAttrs: netlink.LinkAttrs{Name: aName}, PeerName: bName, PeerNamespace: netlink.NsFd(b.FD)}))
+	for _, end := range []struct {
+		ns         NS
+		name, addr string
+	}{{a, aName, aAddr}, {b, bName, bAddr}} {
+		l, err := end.ns.H.LinkByName(end.name)
+		Must(t, err)
+		Addr(t, end.ns.H, l, end.addr)
+		Must(t, end.ns.H.LinkSetUp(l))
+	}
+	for _, end := range []struct {
+		ns   NS
+		name string
+	}{{a, aName}, {b, bName}} {
+		up := false
+		for range 100 {
+			l, err := end.ns.H.LinkByName(end.name)
+			if err == nil && l.Attrs().RawFlags&unix.IFF_LOWER_UP != 0 {
+				up = true
+				break
+			}
+			time.Sleep(20 * time.Millisecond)
+		}
+		if !up {
+			t.Fatalf("%s never got carrier", end.name)
+		}
+	}
+	time.Sleep(20 * time.Millisecond)
+}

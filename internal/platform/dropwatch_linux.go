@@ -50,8 +50,8 @@ type dropSession struct {
 }
 
 // WatchDrops implements DropWatcher with an eBPF program on the
-// skb:kfree_skb tracepoint. The tracepoint is global, so drops of matching
-// packets in other network namespaces are reported too.
+// skb:kfree_skb tracepoint. The tracepoint is global; the program keeps
+// only drops in this network namespace.
 func (l *Linux) WatchDrops(flow Flow) (DropSession, error) {
 	_ = rlimit.RemoveMemlock()
 	s := &dropSession{l: l, flow: flow, done: make(chan struct{})}
@@ -80,6 +80,7 @@ func (l *Linux) WatchDrops(flow Flow) (DropSession, error) {
 		cfg.Port = 0
 	}
 	copy(cfg.Addr[:], flow.Remote.AsSlice())
+	cfg.Netns = l.netnsInode()
 	if err := s.objs.Config.Put(uint32(0), cfg); err != nil {
 		s.objs.Close()
 		return nil, err
@@ -100,6 +101,23 @@ func (l *Linux) WatchDrops(flow Flow) (DropSession, error) {
 	s.rd = rd
 	go s.read()
 	return s, nil
+}
+
+// netnsInode returns the inode number that identifies the network
+// namespace, or 0 if it can't be read (then drops in every namespace are
+// reported).
+func (l *Linux) netnsInode() uint32 {
+	var st unix.Stat_t
+	var err error
+	if l.NSFD >= 0 {
+		err = unix.Fstat(l.NSFD, &st)
+	} else {
+		err = unix.Stat("/proc/thread-self/ns/net", &st)
+	}
+	if err != nil {
+		return 0
+	}
+	return uint32(st.Ino)
 }
 
 func htons(v uint16) uint16 {

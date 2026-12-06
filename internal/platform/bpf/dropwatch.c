@@ -4,15 +4,38 @@
 // skb:kfree_skb tracepoint, which the kernel hits for every packet it
 // frees because of an error or a drop decision, with the reason (5.17+).
 // Packets to or from the configured address (and port, for TCP and UDP)
-// are sent to user space through a ring buffer.
+// in the configured network namespace are sent to user space through a
+// ring buffer. The tracepoint is global, so without the namespace filter
+// drops on a router namespace or a container would look like drops here.
 
 #include "bpf_min.h"
 
 char LICENSE[] SEC("license") = "GPL";
 
 // Only the fields poke reads; CO-RE finds their offsets in kernel BTF.
+struct ns_common {
+	unsigned int inum;
+} __attribute__((preserve_access_index));
+
+struct net {
+	struct ns_common ns;
+} __attribute__((preserve_access_index));
+
+typedef struct {
+	struct net *net;
+} possible_net_t;
+
 struct net_device {
 	int ifindex;
+	possible_net_t nd_net;
+} __attribute__((preserve_access_index));
+
+struct sock_common {
+	possible_net_t skc_net;
+} __attribute__((preserve_access_index));
+
+struct sock {
+	struct sock_common __sk_common;
 } __attribute__((preserve_access_index));
 
 struct sk_buff {
@@ -20,6 +43,7 @@ struct sk_buff {
 	__u16 transport_header;
 	__u16 network_header;
 	struct net_device *dev;
+	struct sock *sk;
 } __attribute__((preserve_access_index));
 
 struct config {
@@ -27,6 +51,7 @@ struct config {
 	__u8 proto;  // IPPROTO_TCP, IPPROTO_UDP, IPPROTO_ICMP or IPPROTO_ICMPV6
 	__u16 port;  // network byte order, 0 to match any port
 	__u8 addr[16];
+	__u32 netns; // inode of the network namespace, 0 to match any
 };
 
 struct event {
@@ -131,6 +156,22 @@ int poke_kfree_skb(__u64 *ctx) {
 
 	struct net_device *dev = 0;
 	CORE_READ(dev, skb->dev);
+	struct net *net = 0;
+	if (dev)
+		CORE_READ(net, dev->nd_net.net);
+	if (!net) {
+		struct sock *sk = 0;
+		CORE_READ(sk, skb->sk);
+		if (sk)
+			CORE_READ(net, sk->__sk_common.skc_net.net);
+	}
+	__u32 inum = 0;
+	if (net)
+		CORE_READ(inum, net->ns.inum);
+	// A packet with neither device nor socket can't be placed; keep it.
+	if (cfg->netns && inum && inum != cfg->netns)
+		return 0;
+
 	ev.ifindex = 0;
 	if (dev)
 		CORE_READ(ev.ifindex, dev->ifindex);

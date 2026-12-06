@@ -135,3 +135,12 @@ func TestErrorsAndSkipped(t *testing.T) {
 		t.Errorf("%+v", res)
 	}
 }
+
+func TestPathProbeTrafficIsIgnored(t *testing.T) {
+	probe := in()
+	probe.DstPort = 41000
+	res := Analyze(Input{Flow: flow, IgnorePort: 41000, Drops: []platform.Drop{{Packet: probe, Reason: "NO_SOCKET"}}})
+	if res.Verdict != "" || len(byStage(res, report.StageKernel)) != 1 || byStage(res, report.StageKernel)[0].Status != report.StatusOK {
+		t.Errorf("result %+v", res)
+	}
+}

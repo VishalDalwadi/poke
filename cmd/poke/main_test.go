@@ -27,10 +27,10 @@ func TestDryRun(t *testing.T) {
 	}
 }
 
-func TestNotImplementedYetIsAnError(t *testing.T) {
-	_, _, code := runCLI("db.internal:5432")
-	if code != 4 {
-		t.Errorf("exit %d, want 4 until probing exists", code)
+func TestProbeClosedPort(t *testing.T) {
+	out, _, code := runCLI("127.0.0.1:1", "--timeout", "2s")
+	if code != 1 || !strings.Contains(out, "refused") {
+		t.Errorf("exit %d, want 1 with a refused connection:\n%s", code, out)
 	}
 }
 

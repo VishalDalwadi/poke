@@ -4,7 +4,7 @@
 
 Give it a target and it works out what to send and how, walks the path from your machine outwards (DNS, route, interface, WireGuard tunnel, local firewall, each hop, the application), and tells you where and why traffic stops. When it can't know, it says so.
 
-> Status: early development, Linux first. Today poke parses targets and explains what it would check (`--dry-run`); probing arrives milestone by milestone. See [docs/plan.md](docs/plan.md).
+> Status: early development, Linux first. Today poke resolves the target and runs the end-to-end check for each protocol (TCP connect, UDP reply, ICMP echo, DNS NOERROR, HTTP 2xx, SSH banner), and explains what the later stages will check with `--dry-run`. Route, tunnel, firewall and hop-by-hop stages arrive milestone by milestone. See [docs/plan.md](docs/plan.md).
 
 ## Usage
 

@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"errors"
 	"flag"
 	"fmt"
@@ -9,6 +10,7 @@ import (
 
 	"github.com/VishalDalwadi/poke/internal/explain"
 	"github.com/VishalDalwadi/poke/internal/report"
+	runpkg "github.com/VishalDalwadi/poke/internal/run"
 	"github.com/VishalDalwadi/poke/internal/target"
 )
 
@@ -79,20 +81,19 @@ func runProbe(args []string, stdout, stderr io.Writer) int {
 		return report.ExitReachable
 	}
 
-	started := time.Now()
-	r := report.New(report.ModeProbe, pokeVersion())
-	r.Probe = p.Report()
-	r.StartedAt = started.UTC()
-	r.Findings = explain.Plan(p, explain.PlanOptions{NoTrace: f.noTrace})
-	r.NextCommand = p.ListenCommand()
+	var r *report.Report
 	if f.dryRun {
+		started := time.Now()
+		r = report.New(report.ModeProbe, pokeVersion())
+		r.Probe = p.Report()
+		r.StartedAt = started.UTC()
+		r.Findings = explain.Plan(p, explain.PlanOptions{NoTrace: f.noTrace})
+		r.NextCommand = p.ListenCommand()
 		r.Verdict = report.VerdictNotRun
 		r.Cause = "dry run, nothing was sent"
 	} else {
-		r.Verdict = report.VerdictError
-		r.Cause = "probing is not implemented yet; this is the plan poke would follow (use --dry-run to see it without an error)"
+		r = runpkg.Probe(context.Background(), p, runpkg.Options{PokeVersion: pokeVersion()})
 	}
-	r.DurationMillis = float64(time.Since(started).Microseconds()) / 1000
 
 	if err := output(stdout, r, f.json, f.verbose); err != nil {
 		fmt.Fprintf(stderr, "poke: %v\n", err)

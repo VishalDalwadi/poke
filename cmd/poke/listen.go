@@ -15,6 +15,7 @@ import (
 	"github.com/VishalDalwadi/poke/internal/listen"
 	"github.com/VishalDalwadi/poke/internal/report"
 	"github.com/VishalDalwadi/poke/internal/target"
+	"github.com/VishalDalwadi/poke/internal/workload"
 )
 
 func runListen(args []string, stdout, stderr io.Writer) int {
@@ -76,7 +77,7 @@ func runListen(args []string, stdout, stderr io.Writer) int {
 	if timeout < 0 {
 		return usageError(stderr, fmt.Errorf("--timeout must be positive, got %s", timeout))
 	}
-	opts := listen.Options{Proto: string(transport), Port: uint16(port), All: all, Count: int(count), PokeVersion: pokeVersion(), NoTrace: noTrace}
+	opts := listen.Options{Proto: string(transport), Port: uint16(port), All: all, Count: int(count), PokeVersion: pokeVersion(), NoTrace: noTrace, Namer: workload.Default()}
 	if from != "" {
 		opts.From = netip.MustParseAddr(from)
 	}

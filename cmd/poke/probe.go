@@ -13,6 +13,7 @@ import (
 	"github.com/VishalDalwadi/poke/internal/report"
 	runpkg "github.com/VishalDalwadi/poke/internal/run"
 	"github.com/VishalDalwadi/poke/internal/target"
+	"github.com/VishalDalwadi/poke/internal/workload"
 )
 
 type probeFlags struct {
@@ -95,7 +96,7 @@ func runProbe(args []string, stdout, stderr io.Writer) int {
 		r.Verdict = report.VerdictNotRun
 		r.Cause = "dry run, nothing was sent"
 	} else {
-		r = runpkg.Probe(context.Background(), p, runpkg.Options{PokeVersion: pokeVersion(), NoTrace: f.noTrace, NoPath: f.noPath})
+		r = runpkg.Probe(context.Background(), p, runpkg.Options{PokeVersion: pokeVersion(), NoTrace: f.noTrace, NoPath: f.noPath, Namer: workload.Default()})
 	}
 
 	r.Environment = doctor.Check(pokeVersion()).Requirements

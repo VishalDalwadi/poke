@@ -21,6 +21,8 @@ import (
 	"github.com/VishalDalwadi/poke/internal/resolve"
 	"github.com/VishalDalwadi/poke/internal/target"
 	"github.com/VishalDalwadi/poke/internal/tunnel"
+	"github.com/VishalDalwadi/poke/internal/virtual"
+	"github.com/VishalDalwadi/poke/internal/workload"
 )
 
 // Options configure a run.
@@ -36,6 +38,8 @@ type Options struct {
 	NoTrace bool
 	// NoPath turns off the hop-by-hop path probe.
 	NoPath bool
+	// Namer, if set, names containers (Docker API).
+	Namer workload.Namer
 }
 
 // Probe runs every implemented stage for p and returns the report. The
@@ -115,6 +119,7 @@ func Probe(ctx context.Context, p *target.Probe, opts Options) *report.Report {
 
 	// The neighbour entry is only meaningful once the kernel has tried to
 	// send something, so it is read after the application check.
+	blockedBefore := local.Blocked()
 	if app.Verdict != report.VerdictReachable {
 		localpath.CheckNeighbor(nw, &local)
 		if local.Blocked() && sess != nil {
@@ -123,6 +128,12 @@ func Probe(ctx context.Context, p *target.Probe, opts Options) *report.Report {
 	}
 
 	for _, f := range local.Findings {
+		r.Add(f)
+	}
+	vctx, vcancel := context.WithTimeout(context.Background(), 2*time.Second)
+	virt := virtual.Check(vctx, nw, local, res.Addr, opts.Namer)
+	vcancel()
+	for _, f := range virt.Findings {
 		r.Add(f)
 	}
 	for _, f := range tun.findings {
@@ -150,7 +161,7 @@ func Probe(ctx context.Context, p *target.Probe, opts Options) *report.Report {
 				continue
 			}
 			switch f.Stage {
-			case report.StageKernel, report.StageFirewall, report.StageTunnel:
+			case report.StageKernel, report.StageFirewall, report.StageTunnel, report.StageVirtual:
 				r.Findings[i].Status = report.StatusWarn
 			case report.StagePath:
 				r.Findings[i].Status = report.StatusWarn
@@ -161,6 +172,10 @@ func Probe(ctx context.Context, p *target.Probe, opts Options) *report.Report {
 	switch {
 	case app.Verdict == report.VerdictReachable:
 		r.Verdict, r.Cause, r.Hint = app.Verdict, app.Cause, app.Hint
+	case virt.Verdict != "" && !blockedBefore:
+		// A virtual interface explains the symptoms the neighbour check
+		// sees (a macvlan child never answers its parent's ARP, say).
+		r.Verdict, r.Cause, r.Hint = virt.Verdict, virt.Cause, virt.Hint
 	case local.Blocked():
 		r.Verdict, r.Cause, r.Hint = local.Verdict, local.Cause, local.Hint
 	case tun.before.Verdict != "":

@@ -17,6 +17,7 @@ import (
 
 	"github.com/VishalDalwadi/poke/internal/platform"
 	"github.com/VishalDalwadi/poke/internal/report"
+	"github.com/VishalDalwadi/poke/internal/workload"
 )
 
 // Options configure a listen run.
@@ -37,6 +38,8 @@ type Options struct {
 	NoTrace bool
 	// OnEvent, if set, gets a line for each packet as it is seen.
 	OnEvent func(line string)
+	// Namer, if set, names containers (Docker API).
+	Namer workload.Namer
 	// Grace is how long to keep watching for replies and forwarded copies
 	// after Count is reached; 0 means one second.
 	Grace time.Duration

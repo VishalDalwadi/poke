@@ -1,6 +1,7 @@
 package listen
 
 import (
+	"context"
 	"fmt"
 	"net/netip"
 	"sort"
@@ -10,6 +11,7 @@ import (
 	"github.com/VishalDalwadi/poke/internal/firewall"
 	"github.com/VishalDalwadi/poke/internal/platform"
 	"github.com/VishalDalwadi/poke/internal/report"
+	"github.com/VishalDalwadi/poke/internal/workload"
 )
 
 // result is the analysis of one conversation.
@@ -212,6 +214,11 @@ func (s *Session) destination(res *result, c *conv, add addFunc, ifaces map[stri
 				"start the service, or check which address and port it listens on (ss -ltnup)")
 		default:
 			for _, l := range match {
+				if l.Workload != "" {
+					ctx, cancel := context.WithTimeout(context.Background(), time.Second)
+					l.Workload = workload.Describe(ctx, s.opts.Namer, l.Workload)
+					cancel()
+				}
 				add(report.StageApp, report.StatusOK, report.ConfidenceCertain, describeListener(l), listenerEvidence(l))
 			}
 		}

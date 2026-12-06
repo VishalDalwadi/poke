@@ -8,6 +8,7 @@ package netnstest
 import (
 	"net"
 	"os"
+	"os/exec"
 	"runtime"
 	"testing"
 	"time"
@@ -239,4 +240,59 @@ func Go(ns NS, f func()) (wait func()) {
 		f()
 	}()
 	return func() { <-done }
+}
+
+// Container is a network namespace attached to a host bridge by a veth
+// pair, like a Docker container: eth0 inside, HostEnd on the bridge.
+type Container struct {
+	NS
+	HostEnd string
+	// PID is a process running inside, so the namespace has an owner.
+	PID int
+}
+
+// Bridge creates bridge br0 with addr (CIDR) in host and returns it.
+func Bridge(t *testing.T, host NS, addr string) netlink.Link {
+	t.Helper()
+	Must(t, host.H.LinkAdd(&netlink.Bridge{LinkAttrs: netlink.LinkAttrs{Name: "br0"}}))
+	br, err := host.H.LinkByName("br0")
+	Must(t, err)
+	Addr(t, host.H, br, addr)
+	Must(t, host.H.LinkSetUp(br))
+	return br
+}
+
+// AttachContainer creates a namespace with eth0 (addr, default route via
+// gw) whose veth peer hostEnd is enslaved to br, and starts a sleep
+// process in it.
+func AttachContainer(t *testing.T, host NS, br netlink.Link, hostEnd, addr, gw string) Container {
+	t.Helper()
+	c := Container{NS: Peer(t), HostEnd: hostEnd}
+	Must(t, host.H.LinkAdd(&netlink.Veth{LinkAttrs: netlink.LinkAttrs{Name: hostEnd, MasterIndex: br.Attrs().Index}, PeerName: "eth0", PeerNamespace: netlink.NsFd(c.FD)}))
+	he, err := host.H.LinkByName(hostEnd)
+	Must(t, err)
+	Must(t, host.H.LinkSetMaster(he, br))
+	Must(t, host.H.LinkSetUp(he))
+	eth, err := c.H.LinkByName("eth0")
+	Must(t, err)
+	Addr(t, c.H, eth, addr)
+	Must(t, c.H.LinkSetUp(eth))
+	Must(t, c.H.RouteAdd(&netlink.Route{Gw: net.ParseIP(gw)}))
+	c.Do(host, func() {
+		cmd := exec.Command("sleep", "60")
+		Must(t, cmd.Start())
+		c.PID = cmd.Process.Pid
+		t.Cleanup(func() { cmd.Process.Kill(); cmd.Wait() })
+	})
+	// Wait for the bridge port to forward (no STP, so it is immediate
+	// once the link has carrier).
+	for range 100 {
+		l, err := host.H.LinkByName(hostEnd)
+		if err == nil && l.Attrs().RawFlags&unix.IFF_LOWER_UP != 0 {
+			break
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	time.Sleep(50 * time.Millisecond)
+	return c
 }

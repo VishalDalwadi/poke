@@ -1,13 +1,18 @@
 package main
 
 import (
+	"context"
 	"flag"
 	"fmt"
 	"io"
 	"net/netip"
+	"os"
+	"os/signal"
+	"syscall"
 	"time"
 
 	"github.com/VishalDalwadi/poke/internal/doctor"
+	"github.com/VishalDalwadi/poke/internal/listen"
 	"github.com/VishalDalwadi/poke/internal/report"
 	"github.com/VishalDalwadi/poke/internal/target"
 )
@@ -22,6 +27,7 @@ func runListen(args []string, stdout, stderr io.Writer) int {
 		count   uint
 		jsonOut bool
 		verbose bool
+		noTrace bool
 	)
 	fs := flag.NewFlagSet("poke listen", flag.ContinueOnError)
 	fs.SetOutput(stderr)
@@ -34,6 +40,7 @@ func runListen(args []string, stdout, stderr io.Writer) int {
 	fs.BoolVar(&jsonOut, "json", false, "print the full report as JSON")
 	fs.BoolVar(&verbose, "verbose", false, "show the evidence behind each finding")
 	fs.BoolVar(&verbose, "v", false, "shorthand for --verbose")
+	fs.BoolVar(&noTrace, "no-trace", false, "don't add firewall trace rules or load eBPF programs (less detail)")
 	fs.Usage = func() {
 		fmt.Fprint(stderr, "Usage: poke listen --proto tcp|udp|icmp [--port N] [flags]\n\nFlags:\n")
 		fs.PrintDefaults()
@@ -69,10 +76,44 @@ func runListen(args []string, stdout, stderr io.Writer) int {
 	if timeout < 0 {
 		return usageError(stderr, fmt.Errorf("--timeout must be positive, got %s", timeout))
 	}
-	_, _, _, _ = all, count, jsonOut, verbose
-
-	fmt.Fprintln(stderr, "poke: listen mode is not implemented yet")
-	return report.ExitUnsupported
+	opts := listen.Options{Proto: string(transport), Port: uint16(port), All: all, Count: int(count), PokeVersion: pokeVersion(), NoTrace: noTrace}
+	if from != "" {
+		opts.From = netip.MustParseAddr(from)
+	}
+	if !jsonOut {
+		opts.OnEvent = func(line string) { fmt.Fprintln(stdout, "  "+line) }
+	}
+	sess, err := listen.Start(opts)
+	if err != nil {
+		fmt.Fprintf(stderr, "poke: %v\n", err)
+		return report.ExitUnsupported
+	}
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+	if timeout > 0 {
+		var cancel context.CancelFunc
+		ctx, cancel = context.WithTimeout(ctx, timeout)
+		defer cancel()
+	}
+	if !jsonOut {
+		what := "until Ctrl-C"
+		switch {
+		case count > 0 && timeout > 0:
+			what = fmt.Sprintf("for %d marked packets or %s", count, timeout)
+		case count > 0:
+			what = fmt.Sprintf("for %d marked packets", count)
+		case timeout > 0:
+			what = "for " + timeout.String()
+		}
+		fmt.Fprintf(stdout, "poke listen: watching all interfaces %s; now run poke <target> on the source\n", what)
+	}
+	r := sess.Run(ctx)
+	r.Environment = doctor.Check(pokeVersion()).Requirements
+	if err := output(stdout, r, jsonOut, verbose); err != nil {
+		fmt.Fprintf(stderr, "poke: %v\n", err)
+		return report.ExitUnsupported
+	}
+	return r.Verdict.ExitCode()
 }
 
 func runDoctor(args []string, stdout, stderr io.Writer) int {

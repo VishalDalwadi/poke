@@ -405,3 +405,16 @@ func (l *Linux) CheckReplyPath(local, remote netip.Addr, linkIndex int) error {
 	}
 	return err
 }
+
+// Forwarding implements Forwarding.
+func (l *Linux) Forwarding(linkName string, ipv6 bool) (bool, error) {
+	fam := "ipv4"
+	if ipv6 {
+		fam = "ipv6"
+	}
+	b, err := os.ReadFile(l.ProcRoot + "/proc/sys/net/" + fam + "/conf/" + linkName + "/forwarding")
+	if err != nil {
+		return false, err
+	}
+	return strings.TrimSpace(string(b)) != "0", nil
+}

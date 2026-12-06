@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"flag"
+	"github.com/VishalDalwadi/poke/internal/report"
 	"reflect"
 	"strings"
 	"testing"
@@ -86,9 +87,13 @@ func TestUsageErrors(t *testing.T) {
 	}
 }
 
-func TestListenNotImplemented(t *testing.T) {
-	if _, _, code := runCLI("listen", "--proto", "tcp", "--port", "5432"); code != 4 {
-		t.Errorf("listen: exit %d, want 4", code)
+func TestListenTimesOutWithNothing(t *testing.T) {
+	out, errOut, code := runCLI("listen", "--proto", "tcp", "--port", "5999", "--timeout", "300ms", "--no-trace", "--json")
+	if code == report.ExitUnsupported {
+		t.Skipf("can't capture here: %s", errOut)
+	}
+	if code != report.VerdictUnreachableUnknown.ExitCode() || !strings.Contains(out, `"mode": "listen"`) || !strings.Contains(out, "no poke tcp packets to port 5999 arrived") {
+		t.Errorf("exit %d\n%s%s", code, out, errOut)
 	}
 }
 

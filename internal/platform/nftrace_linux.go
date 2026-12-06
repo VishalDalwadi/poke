@@ -131,6 +131,15 @@ func (s *nftSession) addTable() error {
 		Hooknum: nftables.ChainHookOutput, Priority: prio, Policy: &accept})
 	in := s.conn.AddChain(&nftables.Chain{Name: "in", Table: s.table, Type: nftables.ChainTypeFilter,
 		Hooknum: nftables.ChainHookPrerouting, Priority: prio, Policy: &accept})
+	if s.flow.Listen {
+		// Forwarded packets and replies can both pass either hook.
+		for _, ch := range []*nftables.Chain{out, in} {
+			for _, e := range matchListen(s.flow) {
+				s.conn.AddRule(&nftables.Rule{Table: s.table, Chain: ch, Exprs: e})
+			}
+		}
+		return s.conn.Flush()
+	}
 	s.conn.AddRule(&nftables.Rule{Table: s.table, Chain: out, Exprs: matchFlow(s.flow, Outgoing)})
 	s.conn.AddRule(&nftables.Rule{Table: s.table, Chain: in, Exprs: matchFlow(s.flow, Incoming)})
 	return s.conn.Flush()
@@ -184,6 +193,69 @@ func matchFlow(f Flow, dir Direction) []expr.Any {
 		&expr.Immediate{Register: 1, Data: []byte{1}},
 		&expr.Meta{Key: expr.MetaKeyNFTRACE, SourceRegister: true, Register: 1},
 	)
+}
+
+// matchListen builds the trace rules for a listen flow:
+//
+//   - poke's TCP SYNs to the port, recognised by the marker in the
+//     sequence number (other clients of the port are not traced);
+//   - poke's ICMP echo requests and their replies, by the payload magic;
+//   - UDP to the port, and TCP and UDP from it (replies), limited to 20
+//     packets a second so a busy service doesn't flood the trace.
+func matchListen(f Flow) [][]expr.Any {
+	trace := []expr.Any{
+		&expr.Immediate{Register: 1, Data: []byte{1}},
+		&expr.Meta{Key: expr.MetaKeyNFTRACE, SourceRegister: true, Register: 1},
+	}
+	l4 := func(p byte) []expr.Any {
+		return []expr.Any{
+			&expr.Meta{Key: expr.MetaKeyL4PROTO, Register: 1},
+			&expr.Cmp{Op: expr.CmpOpEq, Register: 1, Data: []byte{p}},
+		}
+	}
+	port := func(off uint32) []expr.Any {
+		return []expr.Any{
+			&expr.Payload{DestRegister: 1, Base: expr.PayloadBaseTransportHeader, Offset: off, Len: 2},
+			&expr.Cmp{Op: expr.CmpOpEq, Register: 1, Data: binary.BigEndian.AppendUint16(nil, f.RemotePort)},
+		}
+	}
+	limit := []expr.Any{&expr.Limit{Type: expr.LimitTypePkts, Rate: 20, Unit: expr.LimitTimeSecond, Burst: 20}}
+	cat := func(parts ...[]expr.Any) []expr.Any {
+		var out []expr.Any
+		for _, p := range parts {
+			out = append(out, p...)
+		}
+		return out
+	}
+	switch f.Proto {
+	case "tcp":
+		syn := []expr.Any{
+			// tcp flags & (syn|ack) == syn
+			&expr.Payload{DestRegister: 1, Base: expr.PayloadBaseTransportHeader, Offset: 13, Len: 1},
+			&expr.Bitwise{SourceRegister: 1, DestRegister: 1, Len: 1, Mask: []byte{0x12}, Xor: []byte{0}},
+			&expr.Cmp{Op: expr.CmpOpEq, Register: 1, Data: []byte{0x02}},
+			// tcp sequence & 0xffff0000 == marker
+			&expr.Payload{DestRegister: 1, Base: expr.PayloadBaseTransportHeader, Offset: 4, Len: 2},
+			&expr.Cmp{Op: expr.CmpOpEq, Register: 1, Data: binary.BigEndian.AppendUint16(nil, 0x504B)},
+		}
+		return [][]expr.Any{
+			cat(l4(unix.IPPROTO_TCP), port(2), syn, trace),
+			cat(l4(unix.IPPROTO_TCP), port(0), limit, trace),
+		}
+	case "udp":
+		return [][]expr.Any{
+			cat(l4(unix.IPPROTO_UDP), port(2), limit, trace),
+			cat(l4(unix.IPPROTO_UDP), port(0), limit, trace),
+		}
+	}
+	magic := []expr.Any{
+		&expr.Payload{DestRegister: 1, Base: expr.PayloadBaseTransportHeader, Offset: 8, Len: 5},
+		&expr.Cmp{Op: expr.CmpOpEq, Register: 1, Data: []byte{'P', 'O', 'K', 'E', 1}},
+	}
+	return [][]expr.Any{
+		cat(l4(unix.IPPROTO_ICMP), magic, trace),
+		cat(l4(unix.IPPROTO_ICMPV6), magic, trace),
+	}
 }
 
 func (s *nftSession) read() {

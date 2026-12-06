@@ -223,3 +223,20 @@ func pair(t *testing.T, a NS, aName, aAddr string, b NS, bName, bAddr string) {
 	}
 	time.Sleep(20 * time.Millisecond)
 }
+
+// Go runs f on a new goroutine whose thread is in ns, and returns a
+// function that waits for f to return. The thread is thrown away after.
+func Go(ns NS, f func()) (wait func()) {
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		runtime.LockOSThread()
+		// Never unlock: the thread is in another namespace, so it must
+		// die with this goroutine.
+		if err := netns.Set(netns.NsHandle(ns.FD)); err != nil {
+			panic(err)
+		}
+		f()
+	}()
+	return func() { <-done }
+}

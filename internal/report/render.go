@@ -6,6 +6,7 @@ import (
 	"io"
 	"sort"
 	"strings"
+	"time"
 )
 
 // WriteJSON writes the report as indented JSON followed by a newline.
@@ -25,8 +26,16 @@ type ConsoleOptions struct {
 func WriteConsole(w io.Writer, r *Report, opts ConsoleOptions) error {
 	p := &printer{w: w}
 	p.printf("poke %s\n", r.Probe.Input)
-	p.printf("  %s", describeProbe(r.Probe))
-	p.printf("\n")
+	if r.Mode == ModeListen {
+		p.printf("  listened for poke's %s packets", r.Probe.Transport)
+		if r.Probe.Port != 0 {
+			p.printf(" to port %d", r.Probe.Port)
+		}
+		p.printf(" for %s\n", (time.Duration(r.DurationMillis) * time.Millisecond).Round(time.Second))
+	} else {
+		p.printf("  %s", describeProbe(r.Probe))
+		p.printf("\n")
+	}
 	for _, f := range r.Findings {
 		p.printf("  %-10s %-7s %s\n", f.Stage, statusLabel(f.Status), f.Summary)
 		if opts.Verbose {

@@ -97,6 +97,12 @@ func endpoint(a netip.Addr, port uint16) string {
 }
 
 func what(dir platform.Direction, f platform.Flow) string {
+	if f.Listen {
+		if dir == platform.Incoming {
+			return fmt.Sprintf("packets poke sent to %s port %d", f.Proto, f.RemotePort)
+		}
+		return fmt.Sprintf("replies from %s port %d", f.Proto, f.RemotePort)
+	}
 	if dir == platform.Incoming {
 		return "replies from " + endpoint(f.Remote, f.RemotePort)
 	}
@@ -266,6 +272,12 @@ func reasonText(d platform.Drop, flow platform.Flow) (string, bool) {
 	case "IP_RPFILTER":
 		return "the reverse path filter (rp_filter) dropped them: they arrived on an interface this machine would not use to reach their sender", true
 	case "NO_SOCKET":
+		if flow.Listen {
+			if d.Packet.Direction == platform.Incoming {
+				return fmt.Sprintf("nothing on this machine listens on %s port %d", flow.Proto, flow.RemotePort), true
+			}
+			return "", false
+		}
 		if d.Packet.Direction == platform.Incoming {
 			return "no socket wanted them: they arrived after poke gave up, or from an address or port it did not expect", false
 		}

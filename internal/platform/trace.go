@@ -12,6 +12,12 @@ type Flow struct {
 	Remote netip.Addr
 	// RemotePort is 0 for ICMP.
 	RemotePort uint16
+	// Listen turns the flow around for `poke listen`: Remote is unset (any
+	// address, either family) and RemotePort is the port poke's packets
+	// are sent to. Incoming then means toward that port, Outgoing means
+	// replies from it, and only marked packets and a rate-limited sample
+	// of replies are traced.
+	Listen bool
 }
 
 // Direction of a traced packet relative to this machine.

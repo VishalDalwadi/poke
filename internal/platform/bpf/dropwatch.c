@@ -52,6 +52,8 @@ struct config {
 	__u16 port;  // network byte order, 0 to match any port
 	__u8 addr[16];
 	__u32 netns; // inode of the network namespace, 0 to match any
+	__u8 listen; // match any address of either family, port either way
+	__u8 pad[3];
 };
 
 struct event {
@@ -109,13 +111,14 @@ int poke_kfree_skb(__u64 *ctx) {
 		return 0;
 
 	__u8 hdr[40] = {};
-	if (bpf_probe_read_kernel(hdr, cfg->family == 4 ? 20 : 40, head + nh) < 0)
+	if (bpf_probe_read_kernel(hdr, (cfg->family == 4 && !cfg->listen) ? 20 : 40, head + nh) < 0)
 		return 0;
 
+	__u8 family = cfg->listen ? (hdr[0] >> 4) : cfg->family;
 	struct event ev = {};
 	int alen;
 	__u32 l4off;
-	if (cfg->family == 4) {
+	if (family == 4) {
 		if ((hdr[0] >> 4) != 4)
 			return 0;
 		ev.proto = hdr[9];
@@ -132,12 +135,18 @@ int poke_kfree_skb(__u64 *ctx) {
 		__builtin_memcpy(ev.daddr, hdr + 24, 16);
 		l4off = nh + 40;
 	}
-	if (ev.proto != cfg->proto)
-		return 0;
-	int to = eq(ev.daddr, cfg->addr, alen);
-	int from = eq(ev.saddr, cfg->addr, alen);
-	if (!to && !from)
-		return 0;
+	int to = 1, from = 1;
+	if (cfg->listen) {
+		if (cfg->proto ? ev.proto != cfg->proto : (ev.proto != 1 && ev.proto != 58))
+			return 0;
+	} else {
+		if (ev.proto != cfg->proto)
+			return 0;
+		to = eq(ev.daddr, cfg->addr, alen);
+		from = eq(ev.saddr, cfg->addr, alen);
+		if (!to && !from)
+			return 0;
+	}
 
 	// The transport header offset is set once the stack parsed it; before
 	// that it is ~0, so fall back to just after the network header.
@@ -175,7 +184,7 @@ int poke_kfree_skb(__u64 *ctx) {
 	ev.ifindex = 0;
 	if (dev)
 		CORE_READ(ev.ifindex, dev->ifindex);
-	ev.family = cfg->family;
+	ev.family = family;
 	ev.reason = reason;
 	ev.location = location;
 

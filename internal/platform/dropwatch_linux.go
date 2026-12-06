@@ -67,6 +67,9 @@ func (l *Linux) WatchDrops(flow Flow) (DropSession, error) {
 	if flow.Remote.Is6() {
 		cfg.Family = 6
 	}
+	if flow.Listen {
+		cfg.Listen = 1
+	}
 	switch flow.Proto {
 	case "tcp":
 		cfg.Proto = unix.IPPROTO_TCP
@@ -76,6 +79,9 @@ func (l *Linux) WatchDrops(flow Flow) (DropSession, error) {
 		cfg.Proto = unix.IPPROTO_ICMP
 		if flow.Remote.Is6() {
 			cfg.Proto = unix.IPPROTO_ICMPV6
+		}
+		if flow.Listen {
+			cfg.Proto = 0 // either ICMP or ICMPv6
 		}
 		cfg.Port = 0
 	}
@@ -191,6 +197,15 @@ func (s *dropSession) Stop() ([]Drop, error) {
 
 func directionOf(p Packet, flow Flow) Packet {
 	p.Direction = Outgoing
+	if flow.Listen {
+		switch {
+		case flow.Proto != "icmp" && p.DstPort == flow.RemotePort:
+			p.Direction = Incoming
+		case flow.Proto == "icmp" && (p.ICMPType == 8 || p.ICMPType == 128):
+			p.Direction = Incoming
+		}
+		return p
+	}
 	switch {
 	case flow.RemotePort != 0 && p.SrcPort == flow.RemotePort && p.Src == flow.Remote:
 		p.Direction = Incoming

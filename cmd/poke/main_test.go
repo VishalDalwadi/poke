@@ -1,0 +1,121 @@
+package main
+
+import (
+	"bytes"
+	"encoding/json"
+	"flag"
+	"reflect"
+	"strings"
+	"testing"
+)
+
+func runCLI(args ...string) (stdout, stderr string, code int) {
+	var out, errb bytes.Buffer
+	code = run(args, &out, &errb)
+	return out.String(), errb.String(), code
+}
+
+func TestDryRun(t *testing.T) {
+	out, errOut, code := runCLI("db.internal:5432", "--dry-run")
+	if code != 0 {
+		t.Fatalf("exit %d, stderr %q", code, errOut)
+	}
+	for _, want := range []string{"tcp to db.internal port 5432", "would resolve db.internal", "NOT RUN", "next: poke listen --proto tcp --port 5432"} {
+		if !strings.Contains(out, want) {
+			t.Errorf("output missing %q:\n%s", want, out)
+		}
+	}
+}
+
+func TestNotImplementedYetIsAnError(t *testing.T) {
+	_, _, code := runCLI("db.internal:5432")
+	if code != 4 {
+		t.Errorf("exit %d, want 4 until probing exists", code)
+	}
+}
+
+func TestJSONOutput(t *testing.T) {
+	out, _, code := runCLI("--json", "--dry-run", "-6", "https://api.internal/health")
+	if code != 0 {
+		t.Fatalf("exit %d", code)
+	}
+	var r struct {
+		Verdict string `json:"verdict"`
+		Probe   struct {
+			Template string            `json:"template"`
+			Port     int               `json:"port"`
+			Family   string            `json:"family"`
+			Options  map[string]string `json:"options"`
+		} `json:"probe"`
+	}
+	if err := json.Unmarshal([]byte(out), &r); err != nil {
+		t.Fatalf("invalid JSON: %v\n%s", err, out)
+	}
+	if r.Verdict != "not-run" || r.Probe.Template != "https" || r.Probe.Port != 443 || r.Probe.Family != "ipv6" || r.Probe.Options["path"] != "/health" {
+		t.Errorf("unexpected report: %+v", r)
+	}
+}
+
+func TestRemoteCmd(t *testing.T) {
+	out, _, code := runCLI("--proto", "udp", "vpn:51820", "--remote-cmd")
+	if code != 0 || out != "poke listen --proto udp --port 51820\n" {
+		t.Errorf("exit %d, output %q", code, out)
+	}
+}
+
+func TestUsageErrors(t *testing.T) {
+	tests := [][]string{
+		{},
+		{"a", "b"},
+		{"-4", "-6", "db"},
+		{"--timeout", "0s", "db"},
+		{"--timeout", "soon", "db"},
+		{"ftp://db"},
+		{"--nope", "db"},
+		{"listen"},
+		{"listen", "--proto", "tcp"},
+		{"listen", "--proto", "icmp", "--port", "1"},
+		{"listen", "--proto", "tcp", "--port", "70000"},
+		{"listen", "--proto", "udp", "--port", "53", "--from", "nope"},
+		{"listen", "--proto", "udp", "--port", "53", "target"},
+	}
+	for _, args := range tests {
+		if _, _, code := runCLI(args...); code != 3 {
+			t.Errorf("%v: exit %d, want 3", args, code)
+		}
+	}
+}
+
+func TestListenAndDoctorNotImplemented(t *testing.T) {
+	if _, _, code := runCLI("listen", "--proto", "tcp", "--port", "5432"); code != 4 {
+		t.Errorf("listen: exit %d, want 4", code)
+	}
+	if _, _, code := runCLI("doctor"); code != 4 {
+		t.Errorf("doctor: exit %d, want 4", code)
+	}
+}
+
+func TestParseInterleaved(t *testing.T) {
+	tests := []struct {
+		args []string
+		pos  []string
+		json bool
+	}{
+		{args: []string{"--json", "a"}, pos: []string{"a"}, json: true},
+		{args: []string{"a", "--json"}, pos: []string{"a"}, json: true},
+		{args: []string{"a", "b"}, pos: []string{"a", "b"}},
+		{args: []string{"--", "--json"}, pos: []string{"--json"}},
+		{args: []string{"a", "--", "--json"}, pos: []string{"a", "--json"}},
+	}
+	for _, tt := range tests {
+		fs := flag.NewFlagSet("t", flag.ContinueOnError)
+		j := fs.Bool("json", false, "")
+		pos, err := parseInterleaved(fs, tt.args)
+		if err != nil {
+			t.Fatalf("%v: %v", tt.args, err)
+		}
+		if !reflect.DeepEqual(pos, tt.pos) || *j != tt.json {
+			t.Errorf("%v: positional %v json %v, want %v %v", tt.args, pos, *j, tt.pos, tt.json)
+		}
+	}
+}

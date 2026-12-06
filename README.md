@@ -1,2 +1,41 @@
 # poke
-poke explains why traffic to a destination is or isn't getting through, one hop at a time.
+
+**EXPLAIN ANALYZE for networks.** poke explains why traffic to a destination is or isn't getting through, one hop at a time.
+
+Give it a target and it works out what to send and how, walks the path from your machine outwards (DNS, route, interface, WireGuard tunnel, local firewall, each hop, the application), and tells you where and why traffic stops. When it can't know, it says so.
+
+> Status: early development, Linux first. Today poke parses targets and explains what it would check (`--dry-run`); probing arrives milestone by milestone. See [docs/plan.md](docs/plan.md).
+
+## Usage
+
+```
+poke [flags] <target>     diagnose traffic from this machine to a target
+poke listen [flags]       report poke traffic arriving at, or passing through, this machine
+poke doctor               check privileges and dependencies
+poke version
+```
+
+Targets:
+
+| Input | Probe |
+|---|---|
+| `10.0.0.5`, `db.internal` | ICMP echo, or `--proto` |
+| `db.internal:5432`, `[fd00::5]:53` | TCP, or `--proto udp` |
+| `tcp://host:port`, `udp://host:port`, `icmp://host` | that transport |
+| `dns://server[:port][/name]` | DNS query, success on NOERROR |
+| `http://...`, `https://...` | HTTP GET, success on 2xx; redirects are reported, not followed |
+| `ssh://host[:port]` | SSH banner |
+
+Flags: `--proto tcp|udp|icmp`, `-4` / `-6`, `--timeout 5s`, `-v` / `--verbose`, `--json`, `--remote-cmd`, `--no-trace`, `--dry-run`.
+
+Exit codes: 0 reachable, 1 blocked, 2 unreachable (cause unknown), 3 usage error, 4 missing privileges or not supported.
+
+## Build
+
+```
+go build ./cmd/poke
+```
+
+## License
+
+GPLv3, see [LICENSE](LICENSE).

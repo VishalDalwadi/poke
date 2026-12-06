@@ -30,11 +30,19 @@ Flags: `--proto tcp|udp|icmp`, `-4` / `-6`, `--timeout 5s`, `-v` / `--verbose`, 
 
 Exit codes: 0 reachable, 1 blocked, 2 unreachable (cause unknown), 3 usage error, 4 missing privileges or not supported.
 
-## Build
+## Build and install
 
 ```
-go build ./cmd/poke
+make               # bin/poke for this machine
+make cross         # bin/poke-<os>-<arch> for Linux, macOS and Windows (amd64, arm64)
+make test
+make clean
+make install       # Linux/macOS: ~/.local/bin (BINDIR=...), Windows: %LOCALAPPDATA%\Programs\poke
+make uninstall     # removes the binary and the PATH entry make install added
+make setcap        # Linux: let the installed poke run its checks without sudo
 ```
+
+`make install` adds the install directory to your PATH only when it isn't there already: a marked line in your shell's startup file on Linux and macOS, the user PATH on Windows. `make uninstall` removes exactly that.
 
 ## License
 

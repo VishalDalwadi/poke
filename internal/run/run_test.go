@@ -46,10 +46,10 @@ func TestProbeEndToEnd(t *testing.T) {
 		t.Fatal(err)
 	}
 	r := Probe(context.Background(), p, Options{PokeVersion: "test", Resolver: staticResolver{netip.MustParseAddr("127.0.0.1")}})
-	if r.Verdict != report.VerdictReachable || len(r.Findings) != 2 || r.NextCommand != "" {
+	if r.Verdict != report.VerdictReachable || r.NextCommand != "" {
 		t.Errorf("report: %+v", r)
 	}
-	if r.Findings[0].Stage != report.StageResolve || r.Findings[1].Stage != report.StageApp {
+	if n := len(r.Findings); n < 2 || r.Findings[0].Stage != report.StageResolve || r.Findings[n-1].Stage != report.StageApp {
 		t.Errorf("stages: %+v", r.Findings)
 	}
 

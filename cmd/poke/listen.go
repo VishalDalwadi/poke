@@ -7,6 +7,7 @@ import (
 	"net/netip"
 	"time"
 
+	"github.com/VishalDalwadi/poke/internal/doctor"
 	"github.com/VishalDalwadi/poke/internal/report"
 	"github.com/VishalDalwadi/poke/internal/target"
 )
@@ -75,9 +76,30 @@ func runListen(args []string, stdout, stderr io.Writer) int {
 }
 
 func runDoctor(args []string, stdout, stderr io.Writer) int {
-	if len(args) > 0 {
+	var jsonOut bool
+	fs := flag.NewFlagSet("poke doctor", flag.ContinueOnError)
+	fs.SetOutput(stderr)
+	fs.BoolVar(&jsonOut, "json", false, "print the result as JSON")
+	fs.Usage = func() {
+		fmt.Fprint(stderr, "Usage: poke doctor [--json]\n\nChecks privileges, kernel features and tools poke uses, and says what is lost without them.\nExit code 0 when nothing is missing outright, 4 otherwise.\n\nFlags:\n")
+		fs.PrintDefaults()
+	}
+	positional, err := parseInterleaved(fs, args)
+	if err != nil {
+		return usageError(stderr, err)
+	}
+	if len(positional) > 0 {
 		return usageError(stderr, fmt.Errorf("doctor takes no arguments"))
 	}
-	fmt.Fprintln(stderr, "poke: doctor is not implemented yet")
-	return report.ExitUnsupported
+	res := doctor.Check(pokeVersion())
+	if jsonOut {
+		err = doctor.WriteJSON(stdout, res)
+	} else {
+		err = doctor.WriteConsole(stdout, res)
+	}
+	if err != nil {
+		fmt.Fprintf(stderr, "poke: %v\n", err)
+		return report.ExitUnsupported
+	}
+	return res.ExitCode()
 }

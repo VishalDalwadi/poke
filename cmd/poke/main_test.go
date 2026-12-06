@@ -86,12 +86,35 @@ func TestUsageErrors(t *testing.T) {
 	}
 }
 
-func TestListenAndDoctorNotImplemented(t *testing.T) {
+func TestListenNotImplemented(t *testing.T) {
 	if _, _, code := runCLI("listen", "--proto", "tcp", "--port", "5432"); code != 4 {
 		t.Errorf("listen: exit %d, want 4", code)
 	}
-	if _, _, code := runCLI("doctor"); code != 4 {
-		t.Errorf("doctor: exit %d, want 4", code)
+}
+
+func TestDoctor(t *testing.T) {
+	out, _, code := runCLI("doctor", "--json")
+	if code != 0 && code != 4 {
+		t.Errorf("doctor: exit %d, want 0 or 4", code)
+	}
+	var res struct {
+		Requirements []struct{ Name, Status string } `json:"requirements"`
+	}
+	if err := json.Unmarshal([]byte(out), &res); err != nil || len(res.Requirements) == 0 {
+		t.Errorf("doctor --json: %v\n%s", err, out)
+	}
+	if _, _, code := runCLI("doctor", "extra"); code != 3 {
+		t.Errorf("doctor extra: exit %d, want 3", code)
+	}
+}
+
+func TestReportCarriesEnvironment(t *testing.T) {
+	out, _, _ := runCLI("--json", "--dry-run", "10.0.0.1")
+	var r struct {
+		Environment []struct{ Name string } `json:"environment"`
+	}
+	if err := json.Unmarshal([]byte(out), &r); err != nil || len(r.Environment) == 0 {
+		t.Errorf("report has no environment: %v\n%s", err, out)
 	}
 }
 

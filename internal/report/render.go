@@ -52,6 +52,15 @@ func WriteConsole(w io.Writer, r *Report, opts ConsoleOptions) error {
 	if r.NextCommand != "" {
 		p.printf("  next: %s\n", r.NextCommand)
 	}
+	var missing []string
+	for _, req := range r.Environment {
+		if req.Status == StatusFail {
+			missing = append(missing, req.Name)
+		}
+	}
+	if len(missing) > 0 {
+		p.printf("  note: running with less detail, missing %s (see poke doctor)\n", strings.Join(missing, ", "))
+	}
 	return p.err
 }
 

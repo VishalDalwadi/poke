@@ -169,7 +169,10 @@ type Report struct {
 	NextCommand string    `json:"next_command,omitempty"`
 	Findings    []Finding `json:"findings"`
 	Hops        []Hop     `json:"hops"`
-	StartedAt   time.Time `json:"started_at"`
+	// Environment lists what poke had to work with on this machine, as
+	// `poke doctor` reports it.
+	Environment []Requirement `json:"environment"`
+	StartedAt   time.Time     `json:"started_at"`
 	// DurationMillis is how long the run took, in milliseconds.
 	DurationMillis float64 `json:"duration_ms"`
 }
@@ -183,10 +186,27 @@ func New(mode Mode, pokeVersion string) *Report {
 		PokeVersion:   pokeVersion,
 		Findings:      []Finding{},
 		Hops:          []Hop{},
+		Environment:   []Requirement{},
 	}
 }
 
 // Add appends a finding.
 func (r *Report) Add(f Finding) {
 	r.Findings = append(r.Findings, f)
+}
+
+// Requirement is one thing poke needs from the machine it runs on, such as a
+// privilege or a kernel feature, and whether it is there. `poke doctor`
+// lists them all; probe and listen reports carry them in Environment.
+type Requirement struct {
+	// Name is a stable identifier, e.g. "cap_net_raw" or "ebpf_btf".
+	Name   string `json:"name"`
+	Status Status `json:"status"`
+	// Summary says what was found, in one sentence.
+	Summary string `json:"summary"`
+	// Degrades says what poke can't do, or does with less detail, when this
+	// is missing. Empty when Status is ok.
+	Degrades string `json:"degrades,omitempty"`
+	// Fix says how to provide it, if poke knows.
+	Fix string `json:"fix,omitempty"`
 }

@@ -8,6 +8,7 @@ import (
 	"io"
 	"time"
 
+	"github.com/VishalDalwadi/poke/internal/doctor"
 	"github.com/VishalDalwadi/poke/internal/explain"
 	"github.com/VishalDalwadi/poke/internal/report"
 	runpkg "github.com/VishalDalwadi/poke/internal/run"
@@ -94,6 +95,8 @@ func runProbe(args []string, stdout, stderr io.Writer) int {
 	} else {
 		r = runpkg.Probe(context.Background(), p, runpkg.Options{PokeVersion: pokeVersion()})
 	}
+
+	r.Environment = doctor.Check(pokeVersion()).Requirements
 
 	if err := output(stdout, r, f.json, f.verbose); err != nil {
 		fmt.Fprintf(stderr, "poke: %v\n", err)

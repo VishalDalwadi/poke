@@ -17,7 +17,10 @@ type fakeNet struct {
 	neigh     map[netip.Addr]platform.Neighbor
 	connected []platform.Link
 	rp        int
+	replyErr  error
 }
+
+func (f *fakeNet) CheckReplyPath(netip.Addr, netip.Addr, int) error { return f.replyErr }
 
 func (f *fakeNet) RouteGet(netip.Addr) (platform.Route, error) { return f.route, f.routeErr }
 func (f *fakeNet) Rules(bool) ([]platform.Rule, error)         { return f.rules, nil }
@@ -164,5 +167,18 @@ func TestUnsupported(t *testing.T) {
 	res := Check(&fakeNet{routeErr: platform.ErrUnsupported}, dst)
 	if res.Blocked() || len(res.Findings) != 1 || res.Findings[0].Status != report.StatusSkipped {
 		t.Errorf("%+v", res)
+	}
+}
+
+func TestReplyPathFiltered(t *testing.T) {
+	n := viaEth0()
+	n.replyErr = platform.ErrReplyFiltered
+	res := Check(n, dst)
+	if !res.Blocked() || !strings.Contains(res.Cause, "reverse path filter (rp_filter) drops the replies when they arrive on eth0") || !strings.Contains(res.Hint, "rp_filter=2") {
+		t.Errorf("cause %q hint %q", res.Cause, res.Hint)
+	}
+	n.replyErr = nil
+	if res := Check(n, dst); res.Blocked() {
+		t.Errorf("blocked without a reply path problem: %q", res.Cause)
 	}
 }

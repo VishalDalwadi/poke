@@ -53,7 +53,7 @@ func TestFullyEquippedMachine(t *testing.T) {
 		"/proc/sys/net/ipv4/ping_group_range": "0 2147483647\n",
 		"/var/run/docker.sock":                "",
 	})
-	reqs := byName(CheckLinux(System{Root: root, UID: 0, CapEff: allCaps, Kernel: "6.8.0-45-generic"}))
+	reqs := byName(CheckLinux(System{Root: root, UID: 0, CapEff: allCaps, Kernel: "6.8.0-45-generic", NFTables: true}))
 	for name, r := range reqs {
 		if r.Status != report.StatusOK {
 			t.Errorf("%s: %s %q", name, r.Status, r.Summary)

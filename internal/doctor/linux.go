@@ -31,6 +31,9 @@ type System struct {
 	CapEff uint64
 	// Kernel is the kernel release, e.g. "6.8.0-45-generic".
 	Kernel string
+	// NFTables is true when nf_tables answered over netlink. It may be
+	// built into the kernel, so /sys/module alone can't tell.
+	NFTables bool
 }
 
 func (s System) path(p string) string { return filepath.Join(s.Root, p) }
@@ -170,20 +173,25 @@ func checkBTF(s System) report.Requirement {
 }
 
 func checkFirewall(s System) report.Requirement {
-	nft := s.exists("/sys/module/nf_tables")
+	nft := s.NFTables || s.exists("/sys/module/nf_tables")
 	legacy := s.read("/proc/net/ip_tables_names") != "" || s.read("/proc/net/ip6_tables_names") != ""
 	switch {
 	case nft && legacy:
 		return report.Requirement{
 			Name: "firewall", Status: report.StatusWarn,
-			Summary:  "both nftables and iptables-legacy tables are loaded",
-			Degrades: "rules can live in either; poke traces both, but a packet passes both sets of hooks, which makes the outcome harder to read",
+			Summary:  "iptables-legacy tables are loaded alongside nftables",
+			Degrades: "poke traces nftables rules (including iptables-nft) to the exact rule, but a drop by an iptables-legacy rule is only seen as a netfilter drop, without the rule",
 			Fix:      "migrate the legacy rules to nftables (iptables-nft) if you can",
 		}
 	case nft:
-		return ok("firewall", "nftables loaded; drops can be traced to the rule")
+		return ok("firewall", "nftables available; drops can be traced to the rule")
 	case legacy:
-		return ok("firewall", "iptables-legacy tables loaded; drops can be traced with the TRACE target")
+		return report.Requirement{
+			Name: "firewall", Status: report.StatusWarn,
+			Summary:  "only iptables-legacy tables are loaded",
+			Degrades: "a drop by an iptables-legacy rule is seen as a netfilter drop, without naming the rule",
+			Fix:      "use iptables-nft (the default on current distributions) so poke can name the rule",
+		}
 	}
 	return ok("firewall", "no nftables module or iptables-legacy tables found")
 }

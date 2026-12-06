@@ -6,6 +6,7 @@ import (
 	"os"
 	"runtime"
 
+	"github.com/google/nftables"
 	"golang.org/x/sys/unix"
 
 	"github.com/VishalDalwadi/poke/internal/report"
@@ -20,6 +21,12 @@ func Check(pokeVersion string) Result {
 	var u unix.Utsname
 	if err := unix.Uname(&u); err == nil {
 		s.Kernel = unix.ByteSliceToString(u.Release[:])
+	}
+	if c, err := nftables.New(); err == nil {
+		if _, err := c.ListTables(); err == nil {
+			s.NFTables = true
+		}
+		c.CloseLasting()
 	}
 	return Result{
 		SchemaVersion: report.SchemaVersion,

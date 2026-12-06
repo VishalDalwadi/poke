@@ -121,7 +121,29 @@ func Check(n platform.Net, dst netip.Addr) Result {
 		Summary: summary, Evidence: evidence})
 
 	checkLink(&res, n, link, route)
+	checkReplyPath(&res, n, route, link)
 	return res
+}
+
+// checkReplyPath predicts whether the reverse path filter lets replies in
+// on the interface the traffic leaves by. Policy routing can make the
+// reverse lookup pick another interface, and strict rp_filter then drops
+// every reply.
+func checkReplyPath(res *Result, n platform.Net, route platform.Route, link platform.Link) {
+	rc, ok := n.(platform.ReplyPathChecker)
+	if !ok || route.Type != platform.RouteUnicast || !route.Src.IsValid() || res.Blocked() {
+		return
+	}
+	err := rc.CheckReplyPath(route.Src, route.Dst, link.Index)
+	if !errors.Is(err, platform.ErrReplyFiltered) {
+		return
+	}
+	res.add(report.Finding{Stage: report.StageRoute, Status: report.StatusFail, Confidence: report.ConfidenceLikely,
+		Summary:  fmt.Sprintf("replies from %s arriving on %s would fail the reverse path filter", route.Dst, link.Name),
+		Evidence: map[string]any{"interface": link.Name, "reply_from": route.Dst.String(), "reply_to": route.Src.String()}})
+	res.block(fmt.Sprintf("traffic to %s leaves by %s, but this machine would route traffic to %s some other way, so the reverse path filter (rp_filter) drops the replies when they arrive on %s",
+		route.Dst, link.Name, route.Dst, link.Name),
+		fmt.Sprintf("set net.ipv4.conf.%s.rp_filter=2 (loose), or add a policy rule so the reverse lookup also uses this route", link.Name))
 }
 
 // downConnectedLink finds an interface that is down and has an address on

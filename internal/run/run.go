@@ -4,11 +4,15 @@ package run
 
 import (
 	"context"
+	"errors"
+	"fmt"
 	"net"
 	"slices"
+	"syscall"
 	"time"
 
 	"github.com/VishalDalwadi/poke/internal/check"
+	"github.com/VishalDalwadi/poke/internal/firewall"
 	"github.com/VishalDalwadi/poke/internal/localpath"
 	"github.com/VishalDalwadi/poke/internal/platform"
 	"github.com/VishalDalwadi/poke/internal/report"
@@ -25,6 +29,8 @@ type Options struct {
 	Net platform.Net
 	// Check is passed to the application check; PokeVersion is filled in.
 	Check check.Env
+	// NoTrace turns off firewall tracing and the eBPF drop watcher.
+	NoTrace bool
 }
 
 // Probe runs every implemented stage for p and returns the report. The
@@ -61,9 +67,14 @@ func Probe(ctx context.Context, p *target.Probe, opts Options) *report.Report {
 
 	local := localpath.Check(nw, res.Addr)
 
+	flow := platform.Flow{Proto: string(p.Transport()), Remote: res.Addr, RemotePort: p.Port}
+	tr := startTracing(nw, flow, opts.NoTrace)
+
 	env := opts.Check
 	env.PokeVersion = opts.PokeVersion
 	app := check.Run(ctx, env, p, res.Addr)
+
+	fw := firewall.Analyze(tr.stop(nw))
 
 	// The neighbour entry is only meaningful once the kernel has tried to
 	// send something, so it is read after the application check.
@@ -74,14 +85,28 @@ func Probe(ctx context.Context, p *target.Probe, opts Options) *report.Report {
 	for _, f := range local.Findings {
 		r.Add(f)
 	}
+	for _, f := range fw.Findings {
+		r.Add(f)
+	}
 	r.Add(app.Finding)
 	sortByStage(r.Findings)
 
+	if app.Verdict == report.VerdictReachable {
+		// The traffic got through, so anything dropped on the way (a
+		// retransmission, say) did not stop it.
+		for i, f := range r.Findings {
+			if f.Status == report.StatusFail && (f.Stage == report.StageKernel || f.Stage == report.StageFirewall) {
+				r.Findings[i].Status = report.StatusWarn
+			}
+		}
+	}
 	switch {
 	case app.Verdict == report.VerdictReachable:
 		r.Verdict, r.Cause, r.Hint = app.Verdict, app.Cause, app.Hint
 	case local.Blocked():
 		r.Verdict, r.Cause, r.Hint = local.Verdict, local.Cause, local.Hint
+	case fw.Verdict != "":
+		r.Verdict, r.Cause, r.Hint = fw.Verdict, fw.Cause, fw.Hint
 	default:
 		r.Verdict, r.Cause, r.Hint = app.Verdict, app.Cause, app.Hint
 	}
@@ -89,6 +114,57 @@ func Probe(ctx context.Context, p *target.Probe, opts Options) *report.Report {
 		r.NextCommand = p.ListenCommand()
 	}
 	return r
+}
+
+// tracing holds the firewall trace and drop watch running around the
+// application check.
+type tracing struct {
+	in    firewall.Input
+	trace platform.TraceSession
+	drops platform.DropSession
+}
+
+func startTracing(nw platform.Net, flow platform.Flow, off bool) *tracing {
+	t := &tracing{in: firewall.Input{Flow: flow}}
+	if off {
+		t.in.Skipped = "--no-trace given"
+		return t
+	}
+	if ft, ok := nw.(platform.FirewallTracer); ok {
+		t.trace, t.in.TraceErr = ft.TraceFirewall(flow)
+	} else {
+		t.in.TraceErr = platform.ErrUnsupported
+	}
+	if dw, ok := nw.(platform.DropWatcher); ok {
+		t.drops, t.in.DropErr = dw.WatchDrops(flow)
+	} else {
+		t.in.DropErr = platform.ErrUnsupported
+	}
+	t.in.TraceErr = explainPermission(t.in.TraceErr, "CAP_NET_ADMIN")
+	t.in.DropErr = explainPermission(t.in.DropErr, "CAP_BPF and CAP_PERFMON")
+	return t
+}
+
+func (t *tracing) stop(nw platform.Net) firewall.Input {
+	if t.trace != nil {
+		t.in.Events, t.in.TraceErr = t.trace.Stop()
+	}
+	if t.drops != nil {
+		t.in.Drops, t.in.DropErr = t.drops.Stop()
+	}
+	if t.in.Skipped == "" {
+		if ct, ok := nw.(platform.Conntrack); ok {
+			t.in.Conntrack, t.in.ConntrackErr = ct.ConntrackLookup(t.in.Flow)
+		}
+	}
+	return t.in
+}
+
+func explainPermission(err error, caps string) error {
+	if errors.Is(err, syscall.EPERM) || errors.Is(err, syscall.EACCES) {
+		return fmt.Errorf("permission denied: needs root or %s (see poke doctor)", caps)
+	}
+	return err
 }
 
 // sortByStage orders findings by pipeline stage, keeping the order of

@@ -118,7 +118,7 @@ A `TunnelInspector` interface, registered by interface kind. v1 ships only the W
 poke asks the kernel instead of simulating rules:
 
 - **nftables trace** (also covers iptables-nft): a temporary rule sets `nftrace` on packets matching the probe's 5-tuple; trace events over netlink name the table, chain, rule handle and verdict, including "policy drop" for a chain's default policy. Removed on exit, including on Ctrl-C.
-- **iptables-legacy**: the `TRACE` target in the `raw` table, read via nflog.
+- **iptables-legacy**: detected and reported; a drop by a legacy rule shows up through the eBPF drop reason (NETFILTER_DROP) without naming the rule. Tracing legacy rules with the `TRACE` target is left for later, since current distributions use iptables-nft, which the nftables trace already covers.
 - **eBPF drop reasons**: attach to the `skb:kfree_skb` tracepoint (kernel 5.17+) filtered to the probe's flow, which reports *why* the kernel freed the packet: netfilter drop, no route, rp_filter, no socket, and so on. This catches drops that aren't firewall rules.
 - **conntrack**: the flow's state and NAT.
 - Inbound replies are traced the same way, so "the SYN-ACK came back and INPUT dropped it" is a possible answer.
@@ -203,7 +203,7 @@ Expected libraries: `golang.org/x/net`, `github.com/vishvananda/netlink`, `githu
 2. **End-to-end checks**: resolve stage and every template's application check. Reachable or not with the app-level reason.
 3. **doctor** and the capability checks the main command reuses.
 4. **Local path**: routes, policy rules, source address, interface and neighbour state, rp_filter.
-5. **Firewall and kernel drops**: nftables trace, eBPF drop reasons, conntrack; then iptables-legacy.
+5. **Firewall and kernel drops**: nftables trace (covers iptables-nft), eBPF drop reasons, conntrack, reverse path filter prediction. Done; iptables-legacy rules are detected but not attributed.
 6. **Path probe**: TTL-stepped real-protocol probes with probe IDs, ICMP interpretation, PMTU.
 7. **WireGuard**: inspector and outer-path recursion.
 8. **Listen mode** and `--remote-cmd`.

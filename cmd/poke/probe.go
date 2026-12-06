@@ -93,7 +93,7 @@ func runProbe(args []string, stdout, stderr io.Writer) int {
 		r.Verdict = report.VerdictNotRun
 		r.Cause = "dry run, nothing was sent"
 	} else {
-		r = runpkg.Probe(context.Background(), p, runpkg.Options{PokeVersion: pokeVersion()})
+		r = runpkg.Probe(context.Background(), p, runpkg.Options{PokeVersion: pokeVersion(), NoTrace: f.noTrace})
 	}
 
 	r.Environment = doctor.Check(pokeVersion()).Requirements

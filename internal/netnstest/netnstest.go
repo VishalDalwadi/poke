@@ -17,10 +17,18 @@ import (
 	"golang.org/x/sys/unix"
 )
 
+// NS is a network namespace created for a test.
+type NS struct {
+	// H is a netlink handle bound to the namespace.
+	H *netlink.Handle
+	// FD is the namespace's file descriptor.
+	FD int
+}
+
 // Run calls f on a locked OS thread that is inside a new, empty network
 // namespace with lo up. Sockets opened by f on that goroutine live in the
 // namespace. f must not start goroutines that open sockets.
-func Run(t *testing.T, f func(h *netlink.Handle)) {
+func Run(t *testing.T, f func(ns NS)) {
 	t.Helper()
 	if os.Geteuid() != 0 {
 		t.Skip("needs root to create a network namespace")
@@ -54,7 +62,7 @@ func Run(t *testing.T, f func(h *netlink.Handle)) {
 	lo, err := h.LinkByName("lo")
 	Must(t, err)
 	Must(t, h.LinkSetUp(lo))
-	f(h)
+	f(NS{H: h, FD: int(ns)})
 }
 
 // Must fails the test on error.

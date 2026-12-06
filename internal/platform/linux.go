@@ -17,22 +17,28 @@ import (
 )
 
 // Default returns the platform implementation for this OS.
-func Default() Net { return NewLinux(nil) }
+func Default() Net { return NewLinux() }
 
-// Linux implements Net with netlink.
+// Linux implements Net, FirewallTracer, DropWatcher and Conntrack with
+// netlink, nftables tracing and eBPF.
 type Linux struct {
 	h *netlink.Handle
+	// NSFD is the network namespace to work in, -1 for the current one.
+	NSFD int
 	// ProcRoot is prepended to /proc paths; empty means "/".
 	ProcRoot string
 }
 
-// NewLinux returns a Linux implementation using handle h, or the current
-// network namespace if h is nil.
-func NewLinux(h *netlink.Handle) *Linux {
-	if h == nil {
-		h = &netlink.Handle{}
-	}
-	return &Linux{h: h}
+// NewLinux returns a Linux implementation for the current network
+// namespace.
+func NewLinux() *Linux {
+	return &Linux{h: &netlink.Handle{}, NSFD: -1}
+}
+
+// NewLinuxAt returns a Linux implementation working in the network
+// namespace nsFD through handle h.
+func NewLinuxAt(h *netlink.Handle, nsFD int) *Linux {
+	return &Linux{h: h, NSFD: nsFD}
 }
 
 func family(ipv6 bool) int {
@@ -96,6 +102,21 @@ func (l *Linux) RouteGet(dst netip.Addr) (Route, error) {
 		return Route{}, ErrNoRoute
 	}
 	nr := routes[0]
+	// connect() and sendto() look the route up again once the source
+	// address is chosen, so source-based policy rules apply to the real
+	// traffic. Do the same.
+	if nr.Src != nil && nr.Type == unix.RTN_UNICAST {
+		if again, err := l.h.RouteGetWithOptions(dst.AsSlice(), &netlink.RouteGetOptions{SrcAddr: nr.Src}); err == nil && len(again) > 0 {
+			src, proto := nr.Src, nr.Protocol
+			nr = again[0]
+			if nr.Src == nil {
+				nr.Src = src
+			}
+			if nr.Protocol == 0 {
+				nr.Protocol = proto
+			}
+		}
+	}
 	r := Route{
 		Dst:       dst,
 		Type:      routeType(nr.Type),
@@ -344,4 +365,34 @@ func (l *Linux) RPFilter(linkName string) (int, error) {
 		return 0, err
 	}
 	return max(all, iface), nil
+}
+
+// CheckReplyPath implements ReplyPathChecker. It asks the kernel for the
+// input route of a reply (`ip route get <local> from <remote> iif <dev>`),
+// which runs the same reverse path check as a real packet. The kernel
+// answers EXDEV, or EINVAL on newer kernels, when rp_filter rejects it; an
+// EINVAL is only taken as a reverse path failure when the reverse lookup
+// (as the kernel does it: no mark, uid 0) leaves by another interface.
+func (l *Linux) CheckReplyPath(local, remote netip.Addr, linkIndex int) error {
+	link, err := l.h.LinkByIndex(linkIndex)
+	if err != nil {
+		return err
+	}
+	_, err = l.h.RouteGetWithOptions(local.AsSlice(), &netlink.RouteGetOptions{
+		SrcAddr: remote.AsSlice(),
+		Iif:     link.Attrs().Name,
+	})
+	switch {
+	case err == nil:
+		return nil
+	case errors.Is(err, syscall.EXDEV):
+		return ErrReplyFiltered
+	case errors.Is(err, syscall.EINVAL):
+		uid := uint32(0)
+		rev, rerr := l.h.RouteGetWithOptions(remote.AsSlice(), &netlink.RouteGetOptions{SrcAddr: local.AsSlice(), UID: &uid})
+		if rerr != nil || len(rev) == 0 || rev[0].LinkIndex != linkIndex {
+			return ErrReplyFiltered
+		}
+	}
+	return err
 }

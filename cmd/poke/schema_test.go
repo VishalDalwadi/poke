@@ -62,7 +62,7 @@ func TestJSONMatchesSchema(t *testing.T) {
 		{"--json", "--timeout", "2s", "127.0.0.1:1"},
 		{"--json", "--timeout", "2s", "127.0.0.1"},
 		{"--json", "--timeout", "2s", "--proto", "udp", "127.0.0.1:9"},
-		{"listen", "--json", "--proto", "tcp", "--port", "5999", "--timeout", "300ms", "--no-trace"},
+		{"listen", "--json", "--proto", "tcp", "--port", "5999", "--from", "198.51.100.7", "--timeout", "300ms", "--no-trace"},
 	}
 	for _, args := range runs {
 		out, errOut, _ := runCLI(args...)

@@ -84,6 +84,10 @@ poke uninstall
 
 `poke install` copies the binary to `~/.local/bin` (`/usr/local/bin` as root, `%LOCALAPPDATA%\Programs\poke` on Windows, or `--dir`). If that directory isn't on your PATH, it adds a marked line to your shell's startup file, or the directory to your user PATH on Windows. Run as root on Linux, it also grants the capabilities poke uses, so later runs don't need sudo. It records what it changed, and `poke uninstall` undoes exactly that.
 
+## Releasing
+
+The `VERSION` file holds the version of the next release, such as `0.1.0`. One workflow does both steps. It runs the tests on every pull request into `main` and again on the merge. After the tests pass on `main`, if `VERSION` has no release yet, it tags the merge commit `v<VERSION>`, builds the binaries and `checksums.txt`, and publishes the release with that version's section of [CHANGELOG.md](CHANGELOG.md) as notes. To release, bump `VERSION` and add the changelog section in the same pull request.
+
 ## Design
 
 [docs/plan.md](docs/plan.md) has the design: pipeline, markers, listen mode and what each stage can and cannot know. Changes are listed in [CHANGELOG.md](CHANGELOG.md).

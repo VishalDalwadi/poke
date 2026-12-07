@@ -88,11 +88,11 @@ func TestUsageErrors(t *testing.T) {
 }
 
 func TestListenTimesOutWithNothing(t *testing.T) {
-	out, errOut, code := runCLI("listen", "--proto", "tcp", "--port", "5999", "--timeout", "300ms", "--no-trace", "--json")
+	out, errOut, code := runCLI("listen", "--proto", "tcp", "--port", "5999", "--from", "198.51.100.7", "--timeout", "300ms", "--no-trace", "--json")
 	if code == report.ExitUnsupported {
 		t.Skipf("can't capture here: %s", errOut)
 	}
-	if code != report.VerdictUnreachableUnknown.ExitCode() || !strings.Contains(out, `"mode": "listen"`) || !strings.Contains(out, "no poke tcp packets to port 5999 arrived") {
+	if code != report.VerdictUnreachableUnknown.ExitCode() || !strings.Contains(out, `"mode": "listen"`) || !strings.Contains(out, "no poke tcp packets to port 5999") {
 		t.Errorf("exit %d\n%s%s", code, out, errOut)
 	}
 }

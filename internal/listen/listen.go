@@ -270,6 +270,20 @@ func (s *Session) towardPort(p *pkt) bool {
 	return p.dport == s.opts.Port
 }
 
+// markedOther reports whether p carries the poke marker for the watched
+// protocol but goes to another port, as after DNAT to a different port.
+// Marked packets of other protocols, such as a poke ICMP echo while
+// watching TCP, belong to another run and are ignored.
+func (s *Session) markedOther(p *pkt) bool {
+	switch {
+	case p.isICMP():
+		return s.opts.Proto == "icmp" && detect(p) != markUnmarked
+	case p.proto == 6 && s.opts.Proto != "tcp", p.proto == 17 && s.opts.Proto != "udp":
+		return false
+	}
+	return detect(p) != markUnmarked
+}
+
 func (s *Session) fromPort(p *pkt) bool {
 	if p.isICMP() {
 		return s.opts.Proto == "icmp" && p.isEchoReply()
@@ -319,9 +333,9 @@ func (s *Session) handle(cp platform.CapturedPacket) {
 	switch {
 	case p.isICMPError():
 		s.handleError(p, iface, cp.Outgoing)
-	case !cp.Outgoing && s.towardPort(p) || detect(p) != markUnmarked && !cp.Outgoing:
+	case !cp.Outgoing && (s.towardPort(p) || s.markedOther(p)):
 		s.handleArrival(p, iface, cp.At)
-	case cp.Outgoing && (s.towardPort(p) || detect(p) != markUnmarked):
+	case cp.Outgoing && (s.towardPort(p) || s.markedOther(p)):
 		s.handleForwarded(p, iface)
 	case s.fromPort(p):
 		s.handleReply(p, iface, cp.Outgoing)

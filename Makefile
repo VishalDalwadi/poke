@@ -2,6 +2,7 @@
 #
 #   make               build poke for this machine into bin/
 #   make cross         build for Linux, macOS and Windows (amd64, arm64) into bin/
+#   make release       cross, plus bin/checksums.txt for a GitHub release (install.sh checks it)
 #   make test          run the tests
 #   make clean         remove bin/
 #
@@ -28,7 +29,7 @@ endif
 cross_name = $(BIN)/poke-$(subst /,-,$(1))$(if $(findstring windows,$(1)),.exe,)
 CROSS_BINS := $(foreach p,$(PLATFORMS),$(call cross_name,$(p)))
 
-.PHONY: all build cross test clean help
+.PHONY: all build cross release test clean help
 .DEFAULT_GOAL := build
 
 all: build
@@ -50,17 +51,22 @@ $(call cross_name,$(1)):
 endef
 $(foreach p,$(PLATFORMS),$(eval $(call CROSS_RULE,$(p))))
 
+# Release assets: the cross binaries and their SHA-256 sums, in the layout
+# install.sh downloads (poke-<os>-<arch>[.exe] and checksums.txt).
+release: cross
+	cd $(BIN) && sha256sum $(notdir $(CROSS_BINS)) > checksums.txt
+
 test:
 	$(GO) test ./...
 
 help:
-	@sed -n '3,9s/^# \{0,1\}//p' $(firstword $(MAKEFILE_LIST))
+	@sed -n '3,10s/^# \{0,1\}//p' $(firstword $(MAKEFILE_LIST))
 
 ifeq ($(HOST_OS),windows)
 clean:
 	powershell -NoProfile -Command "if (Test-Path '$(BIN)') { Remove-Item -Recurse -Force '$(BIN)' }"
 else
 clean:
-	rm -f $(BIN)/poke $(BIN)/poke-*
+	rm -f $(BIN)/poke $(BIN)/poke-* $(BIN)/checksums.txt
 	-rmdir $(BIN) 2>/dev/null
 endif

@@ -32,11 +32,33 @@ Flags: `--proto tcp|udp|icmp`, `-4` / `-6`, `--timeout 5s`, `-v` / `--verbose`, 
 
 Exit codes: 0 reachable, 1 blocked, 2 unreachable (cause unknown), 3 usage error, 4 missing privileges or not supported.
 
-## Build and install
+## Install
+
+Linux and macOS (without `sudo` it installs for your user; with `sudo`, system-wide, and on Linux it also grants the capabilities poke needs so later runs don't need sudo):
+
+```
+curl -fsSL https://raw.githubusercontent.com/VishalDalwadi/poke/main/install.sh | sh
+curl -fsSL https://raw.githubusercontent.com/VishalDalwadi/poke/main/install.sh | sudo sh
+```
+
+The script picks the build for your OS and CPU, checks it against the release's `checksums.txt`, and runs `poke install`. Pin a version with `POKE_VERSION=v0.1.0`, and pass `poke install` flags after `sh -s --`, for example `| sh -s -- --dir /opt/bin`. It also works in Git Bash on Windows.
+
+Windows (PowerShell; `curl.exe` ships with Windows 10 and 11). Use `poke-windows-arm64.exe` on ARM:
+
+```
+curl.exe -fLo poke.exe https://github.com/VishalDalwadi/poke/releases/latest/download/poke-windows-amd64.exe
+.\poke.exe install
+Remove-Item .\poke.exe
+```
+
+To check the download first, compare `(Get-FileHash .\poke.exe).Hash` with its line in the release's `checksums.txt`. poke on Windows needs [Npcap](https://npcap.com) for its packet checks.
+
+## Build from source
 
 ```
 make               # bin/poke for this machine
 make cross         # bin/poke-<os>-<arch> for Linux, macOS and Windows (amd64, arm64)
+make release       # cross, plus bin/checksums.txt
 make test
 make clean
 

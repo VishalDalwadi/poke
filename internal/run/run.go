@@ -71,6 +71,7 @@ func Probe(ctx context.Context, p *target.Probe, opts Options) *report.Report {
 	r.Add(res.Finding)
 	if !res.Addr.IsValid() {
 		r.Verdict, r.Cause = res.Verdict, res.Cause
+		r.MarkDecisive(report.StageResolve)
 		return r
 	}
 
@@ -169,31 +170,43 @@ func Probe(ctx context.Context, p *target.Probe, opts Options) *report.Report {
 			}
 		}
 	}
+	var decisive []report.Stage
 	switch {
 	case app.Verdict == report.VerdictReachable:
 		r.Verdict, r.Cause, r.Hint = app.Verdict, app.Cause, app.Hint
+		decisive = []report.Stage{report.StageApp}
 	case virt.Verdict != "" && !blockedBefore:
 		// A virtual interface explains the symptoms the neighbour check
 		// sees (a macvlan child never answers its parent's ARP, say).
 		r.Verdict, r.Cause, r.Hint = virt.Verdict, virt.Cause, virt.Hint
+		decisive = []report.Stage{report.StageVirtual}
 	case local.Blocked():
 		r.Verdict, r.Cause, r.Hint = local.Verdict, local.Cause, local.Hint
+		decisive = []report.Stage{report.StageRoute, report.StageInterface}
 	case tun.before.Verdict != "":
 		r.Verdict, r.Cause, r.Hint = tun.before.Verdict, tun.before.Cause, tun.before.Hint
+		decisive = []report.Stage{report.StageTunnel}
 	case fw.Verdict != "":
 		r.Verdict, r.Cause, r.Hint = fw.Verdict, fw.Cause, fw.Hint
+		decisive = []report.Stage{report.StageFirewall, report.StageKernel}
 	case tunAfter.Verdict == report.VerdictBlocked:
 		r.Verdict, r.Cause, r.Hint = tunAfter.Verdict, tunAfter.Cause, tunAfter.Hint
+		decisive = []report.Stage{report.StageTunnel}
 	case path.Verdict == report.VerdictBlocked:
 		r.Verdict, r.Cause, r.Hint = path.Verdict, path.Cause, path.Hint
+		decisive = []report.Stage{report.StagePath}
 	case tunAfter.Verdict != "" && app.Verdict != report.VerdictBlocked:
 		r.Verdict, r.Cause, r.Hint = tunAfter.Verdict, tunAfter.Cause, tunAfter.Hint
 		r.NextCommand = tunAfter.NextCommand
+		decisive = []report.Stage{report.StageTunnel}
 	case app.Verdict == report.VerdictUnreachableUnknown && path.Silent:
 		r.Verdict, r.Cause, r.Hint = app.Verdict, path.Cause, path.Hint
+		decisive = []report.Stage{report.StagePath}
 	default:
 		r.Verdict, r.Cause, r.Hint = app.Verdict, app.Cause, app.Hint
+		decisive = []report.Stage{report.StageApp}
 	}
+	r.MarkDecisive(decisive...)
 	if r.Verdict == report.VerdictUnreachableUnknown && r.NextCommand == "" {
 		r.NextCommand = p.ListenCommand()
 	}

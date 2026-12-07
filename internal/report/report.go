@@ -5,6 +5,7 @@
 package report
 
 import (
+	"slices"
 	"time"
 )
 
@@ -111,6 +112,13 @@ type Finding struct {
 	// Evidence holds the structured data behind the summary, such as the
 	// rule that matched or the ICMP message received. Keys are snake_case.
 	Evidence map[string]any `json:"evidence,omitempty"`
+	// Decisive marks the finding the verdict rests on. At most one finding
+	// in a report is decisive.
+	Decisive bool `json:"-"`
+	// Downstream marks a finding that only reports a consequence of the
+	// decisive one, such as an application check that timed out because
+	// a firewall earlier on the path dropped the traffic.
+	Downstream bool `json:"-"`
 }
 
 // Hop is one step on the path, as seen by the path probe.
@@ -188,6 +196,54 @@ func New(mode Mode, pokeVersion string) *Report {
 		Hops:          []Hop{},
 		Environment:   []Requirement{},
 	}
+}
+
+// MarkDecisive flags the finding the verdict rests on: the first finding in
+// one of stages with the worst status there. Findings in later stages that
+// could not tell anything (unknown or skipped) are flagged downstream
+// unless the run was reachable. It does nothing if no stage is given.
+func (r *Report) MarkDecisive(stages ...Stage) {
+	best := -1
+	for i, f := range r.Findings {
+		if !slices.Contains(stages, f.Stage) {
+			continue
+		}
+		if best < 0 || severity(f.Status) > severity(r.Findings[best].Status) {
+			best = i
+		}
+	}
+	if best < 0 {
+		return
+	}
+	r.Findings[best].Decisive = true
+	if r.Verdict == VerdictReachable {
+		return
+	}
+	at := stageRank(r.Findings[best].Stage)
+	for i := range r.Findings {
+		f := &r.Findings[i]
+		if stageRank(f.Stage) > at && (f.Status == StatusUnknown || f.Status == StatusSkipped) {
+			f.Downstream = true
+		}
+	}
+}
+
+func severity(s Status) int {
+	switch s {
+	case StatusFail:
+		return 4
+	case StatusWarn:
+		return 3
+	case StatusUnknown:
+		return 2
+	case StatusOK:
+		return 1
+	}
+	return 0
+}
+
+func stageRank(s Stage) int {
+	return slices.Index(Stages, s)
 }
 
 // Add appends a finding.

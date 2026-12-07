@@ -3,6 +3,7 @@ package report
 import (
 	"bytes"
 	"encoding/json"
+	"fmt"
 	"strings"
 	"testing"
 	"time"
@@ -88,5 +89,25 @@ func TestExitCodes(t *testing.T) {
 		if got := v.ExitCode(); got != want {
 			t.Errorf("%s: exit code %d, want %d", v, got, want)
 		}
+	}
+}
+
+func TestMarkDecisive(t *testing.T) {
+	r := New(ModeProbe, "test")
+	r.Verdict = VerdictBlocked
+	r.Add(Finding{Stage: StageRoute, Status: StatusOK})
+	r.Add(Finding{Stage: StageInterface, Status: StatusUnknown})
+	r.Add(Finding{Stage: StageFirewall, Status: StatusFail})
+	r.Add(Finding{Stage: StageKernel, Status: StatusFail})
+	r.Add(Finding{Stage: StagePath, Status: StatusUnknown})
+	r.Add(Finding{Stage: StageApp, Status: StatusUnknown})
+	r.MarkDecisive(StageFirewall, StageKernel)
+	var got []string
+	for _, f := range r.Findings {
+		got = append(got, fmt.Sprintf("%s:%t:%t", f.Stage, f.Decisive, f.Downstream))
+	}
+	want := "route:false:false interface:false:false firewall:true:false kernel:false:false path:false:true app:false:true"
+	if strings.Join(got, " ") != want {
+		t.Errorf("got  %s\nwant %s", strings.Join(got, " "), want)
 	}
 }

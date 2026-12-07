@@ -374,11 +374,13 @@ func (s *Session) handleArrival(p *pkt, iface string, at time.Time) {
 	if m != markUnmarked {
 		s.marked++
 	}
-	label := "unmarked"
-	if f.marker != "" {
-		label = "marked: " + f.marker
+	// Marked packets are what poke listen is for; only the exceptions
+	// (shown with --all) say so.
+	label := ""
+	if f.marker == "" {
+		label = " (unmarked)"
 	}
-	s.event("arrived    %-8s %s  %s, ttl %d (%s)", iface, k, describe(p), p.ttl, label)
+	s.event("arrived    %-8s %s  %s, ttl %d%s", iface, k, describe(p), p.ttl, label)
 }
 
 func (s *Session) handleForwarded(p *pkt, iface string) {

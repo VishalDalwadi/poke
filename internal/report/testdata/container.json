@@ -1,0 +1,134 @@
+{
+  "schema_version": 1,
+  "mode": "probe",
+  "poke_version": "v0.2.0",
+  "probe": {
+    "input": "10.88.0.2:80",
+    "template": "tcp",
+    "transport": "tcp",
+    "host": "10.88.0.2",
+    "port": 80,
+    "family": "any",
+    "resolve": false,
+    "timeout": "2s",
+    "success": "the SYN is answered with a SYN-ACK"
+  },
+  "verdict": "reachable",
+  "cause": "tcp 10.88.0.2:80 accepted the connection (SYN-ACK in 215µs)",
+  "findings": [
+    {
+      "stage": "resolve",
+      "status": "ok",
+      "confidence": "certain",
+      "summary": "10.88.0.2 is an IP address"
+    },
+    {
+      "stage": "route",
+      "status": "ok",
+      "confidence": "certain",
+      "summary": "10.88.0.2 dev br0 src 10.88.0.1, on-link (10.88.0.0/24 in table main)",
+      "evidence": {
+        "interface": "br0",
+        "prefix": "10.88.0.0/24",
+        "protocol": "unspec",
+        "rule": "32766: from all lookup main",
+        "source": "10.88.0.1",
+        "table": "main",
+        "type": "unicast"
+      }
+    },
+    {
+      "stage": "interface",
+      "status": "ok",
+      "confidence": "certain",
+      "summary": "br0 is up (bridge, mtu 1500)",
+      "evidence": {
+        "admin_up": true,
+        "carrier": true,
+        "kind": "bridge",
+        "mtu": 1500,
+        "name": "br0",
+        "rp_filter": "off",
+        "state": "up"
+      }
+    },
+    {
+      "stage": "virtual",
+      "status": "ok",
+      "confidence": "certain",
+      "summary": "10.88.0.2 is behind port vc1 of bridge br0 (forwarding)",
+      "evidence": {
+        "br_netfilter_ip6tables": true,
+        "br_netfilter_iptables": true,
+        "bridge": "br0",
+        "mac": "36:82:97:70:15:19",
+        "port": "vc1",
+        "port_state": "forwarding",
+        "ports": 1
+      }
+    },
+    {
+      "stage": "virtual",
+      "status": "ok",
+      "confidence": "certain",
+      "summary": "veth vc1 leads to eth0 in netns of pid 7530 (sleep)",
+      "evidence": {
+        "namespace": "netns of pid 7530",
+        "peer": "eth0",
+        "peer_addrs": [
+          "10.88.0.2/24"
+        ],
+        "peer_up": true,
+        "pid": 7530
+      }
+    },
+    {
+      "stage": "firewall",
+      "status": "ok",
+      "confidence": "likely",
+      "summary": "nothing here filtered it: no nftables chain saw the traffic"
+    },
+    {
+      "stage": "kernel",
+      "status": "ok",
+      "confidence": "certain",
+      "summary": "no kernel drops on this machine"
+    },
+    {
+      "stage": "path",
+      "status": "ok",
+      "confidence": "certain",
+      "summary": "the tcp/80 probe reached 10.88.0.2 in 1 hop (syn-ack, 200µs)",
+      "evidence": {
+        "hop": 1,
+        "marked": true,
+        "probe": "tcp/80",
+        "probes_sent": 5,
+        "reply": "syn-ack",
+        "rtt_ms": 0.2,
+        "source": "10.88.0.1:58541"
+      }
+    },
+    {
+      "stage": "app",
+      "status": "ok",
+      "confidence": "certain",
+      "summary": "tcp 10.88.0.2:80 accepted the connection (SYN-ACK in 215µs)",
+      "evidence": {
+        "connect_ms": 0.214,
+        "local": "10.88.0.1:58832"
+      }
+    }
+  ],
+  "hops": [
+    {
+      "ttl": 1,
+      "addr": "10.88.0.2",
+      "reply": "syn-ack",
+      "rtt_ms": 0.2
+    }
+  ],
+  "environment": [],
+  "started_at": "2026-12-07T05:00:00Z",
+  "duration_ms": 185.79
+}

@@ -21,7 +21,7 @@ func TestDryRun(t *testing.T) {
 	if code != 0 {
 		t.Fatalf("exit %d, stderr %q", code, errOut)
 	}
-	for _, want := range []string{"tcp to db.internal port 5432", "would resolve db.internal", "NOT RUN", "next: poke listen --proto tcp --port 5432"} {
+	for _, want := range []string{"poke db.internal:5432 · tcp", "would resolve db.internal", "NOT RUN", "run:  poke listen --proto tcp --port 5432"} {
 		if !strings.Contains(out, want) {
 			t.Errorf("output missing %q:\n%s", want, out)
 		}

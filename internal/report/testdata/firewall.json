@@ -1,0 +1,147 @@
+{
+  "schema_version": 1,
+  "mode": "probe",
+  "poke_version": "v0.2.0",
+  "probe": {
+    "input": "10.9.0.2:5432",
+    "template": "tcp",
+    "transport": "tcp",
+    "host": "10.9.0.2",
+    "port": 5432,
+    "family": "any",
+    "resolve": false,
+    "timeout": "1s",
+    "success": "the SYN is answered with a SYN-ACK"
+  },
+  "verdict": "blocked",
+  "cause": "the firewall on this machine drops the outgoing packets to 10.9.0.2:5432: rule `ip daddr 10.9.0.0/24 tcp dport 5432 counter packets 6 bytes 360 drop` (table inet filter, chain output, handle 2)",
+  "hint": "change or remove it; see it with: nft -a list chain inet filter output",
+  "findings": [
+    {
+      "stage": "resolve",
+      "status": "ok",
+      "confidence": "certain",
+      "summary": "10.9.0.2 is an IP address"
+    },
+    {
+      "stage": "route",
+      "status": "ok",
+      "confidence": "certain",
+      "summary": "10.9.0.2 dev veth0 src 10.9.0.1, on-link (10.9.0.0/24 in table main)",
+      "evidence": {
+        "interface": "veth0",
+        "prefix": "10.9.0.0/24",
+        "protocol": "unspec",
+        "rule": "32766: from all lookup main",
+        "source": "10.9.0.1",
+        "table": "main",
+        "type": "unicast"
+      }
+    },
+    {
+      "stage": "interface",
+      "status": "ok",
+      "confidence": "certain",
+      "summary": "veth0 is up (veth pair, mtu 1500)",
+      "evidence": {
+        "admin_up": true,
+        "carrier": true,
+        "kind": "veth",
+        "mtu": 1500,
+        "name": "veth0",
+        "rp_filter": "off",
+        "state": "up"
+      }
+    },
+    {
+      "stage": "interface",
+      "status": "unknown",
+      "confidence": "unknown",
+      "summary": "no ARP entry for the destination (on-link) 10.9.0.2",
+      "evidence": {
+        "interface": "veth0",
+        "next_hop": "10.9.0.2",
+        "role": "destination (on-link)",
+        "state": "none"
+      }
+    },
+    {
+      "stage": "virtual",
+      "status": "ok",
+      "confidence": "certain",
+      "summary": "veth veth0 leads to veth1 in this network namespace",
+      "evidence": {
+        "peer": "veth1",
+        "peer_up": true
+      }
+    },
+    {
+      "stage": "firewall",
+      "status": "fail",
+      "confidence": "certain",
+      "summary": "nftables dropped the outgoing packets to 10.9.0.2:5432: rule `ip daddr 10.9.0.0/24 tcp dport 5432 counter packets 6 bytes 360 drop` (table inet filter, chain output, handle 2)",
+      "evidence": {
+        "backend": "nftables",
+        "chain": "output",
+        "direction": "out",
+        "family": "inet",
+        "handle": 2,
+        "kind": "rule",
+        "rule": "ip daddr 10.9.0.0/24 tcp dport 5432 counter packets 6 bytes 360 drop",
+        "table": "filter",
+        "verdict": "drop"
+      }
+    },
+    {
+      "stage": "kernel",
+      "status": "fail",
+      "confidence": "certain",
+      "summary": "the kernel dropped outgoing packets to 10.9.0.2:5432: a netfilter rule (nftables or iptables) dropped them",
+      "evidence": {
+        "count": 1,
+        "direction": "out",
+        "location": "nft_do_chain",
+        "reason": "NETFILTER_DROP"
+      }
+    },
+    {
+      "stage": "path",
+      "status": "unknown",
+      "confidence": "unknown",
+      "summary": "path not probed: sending failed: write ip4 10.9.0.1->10.9.0.2: sendto: operation not permitted",
+      "evidence": {
+        "marked": true,
+        "probe": "tcp/5432",
+        "probes_sent": 0,
+        "send_error": "write ip4 10.9.0.1->10.9.0.2: sendto: operation not permitted",
+        "source": "10.9.0.1:52319"
+      }
+    },
+    {
+      "stage": "app",
+      "status": "unknown",
+      "confidence": "unknown",
+      "summary": "no answer from tcp 10.9.0.2:5432 within 978ms",
+      "evidence": {
+        "error": "dial tcp 10.9.0.2:5432: i/o timeout"
+      }
+    }
+  ],
+  "hops": [
+    {
+      "ttl": 1,
+      "reply": "none"
+    },
+    {
+      "ttl": 2,
+      "reply": "none"
+    },
+    {
+      "ttl": 3,
+      "reply": "none"
+    }
+  ],
+  "environment": [],
+  "started_at": "2026-12-07T05:00:00Z",
+  "duration_ms": 1206.19
+}

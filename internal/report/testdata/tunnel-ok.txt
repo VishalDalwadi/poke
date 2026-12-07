@@ -1,0 +1,16 @@
+poke 10.99.0.2:9000 · tcp · timeout 4s
+
+  ✓ resolve    10.99.0.2 is an IP address
+  ✓ route      10.99.0.2 dev wgc1 src 10.99.0.1, on-link (10.99.0.0/24 in table main)
+  ✓ interface  wgc1 is up (tun/tap, mtu 1420)
+  ✓ tunnel     WireGuard wgc1 sends 10.99.0.2 to peer l5SVWMS1… (10.2.0.2:51820) (AllowedIPs 10.99.0.2/32)
+               outer path: 10.2.0.2 via 10.1.0.2 dev a0 src 10.1.0.1 (0.0.0.0/0 in table main)
+               the tunnel to peer l5SVWMS1… (10.2.0.2:51820) is up: last handshake 4s ago
+               full-size outer packets (1480 bytes for MTU 1420) pass as far as the outer path answers
+  ✓ firewall   nothing here filtered it: no nftables chain saw the traffic
+  ✓ kernel     no kernel drops on this machine
+  ✓ path       the tcp/9000 probe reached 10.99.0.2 in 1 hop (syn-ack, 1.61ms)
+               1  10.99.0.2  syn-ack  1.6ms
+  ✓ app        tcp 10.99.0.2:9000 accepted the connection (SYN-ACK in 1.78ms)
+
+REACHABLE  tcp 10.99.0.2:9000 accepted the connection (SYN-ACK in 1.78ms)

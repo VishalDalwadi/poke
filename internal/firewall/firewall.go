@@ -139,7 +139,7 @@ func firewallFindings(res *Result, in Input) {
 	}
 	if len(in.Events) == 0 {
 		res.add(report.Finding{Stage: report.StageFirewall, Status: report.StatusOK, Confidence: report.ConfidenceLikely,
-			Summary: "no nftables chain on this machine saw the traffic, so nothing here filtered it"})
+			Summary: "nothing here filtered it: no nftables chain saw the traffic"})
 		return
 	}
 
@@ -332,7 +332,7 @@ func kernelFindings(res *Result, in Input) {
 	}
 	if relevant == 0 {
 		res.add(report.Finding{Stage: report.StageKernel, Status: report.StatusOK, Confidence: report.ConfidenceCertain,
-			Summary: "the kernel on this machine dropped none of these packets"})
+			Summary: "no kernel drops on this machine"})
 		return
 	}
 	type key struct {

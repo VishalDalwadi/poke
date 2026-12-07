@@ -1,0 +1,10 @@
+poke listen · tcp to port 8080 · 1s
+
+  ✓ interface  poke's tcp packets to port 8080 from 10.1.0.1 arrived on c0 (8 packets, TTL left up to 63; marked by TCP SYN sequence number and timestamp)
+  ✓ firewall   nothing here filtered it: no nftables chain saw the traffic
+  ! kernel     the kernel dropped packets poke sent to tcp port 8080 (4 packets): the kernel freed them without giving a reason
+  ✓ app        demo-server (pid 7602, /usr/local/bin/demo-server) listens on 10.2.0.2:8080
+               this machine answered 10.1.0.1 with tcp SYN-ACK via c0
+  ✓ route      replies to 10.1.0.1 leave via c0, the interface its packets came in on
+
+REACHABLE  poke's tcp packets to port 8080 from 10.1.0.1 arrive and are answered (tcp SYN-ACK)

@@ -109,6 +109,9 @@ func runListen(args []string, stdout, stderr io.Writer) int {
 		fmt.Fprintf(stdout, "poke listen: watching all interfaces %s; now run poke <target> on the source\n", what)
 	}
 	r := sess.Run(ctx)
+	if !jsonOut {
+		fmt.Fprintln(stdout)
+	}
 	r.Environment = doctor.Check(pokeVersion()).Requirements
 	if err := output(stdout, r, jsonOut, verbose); err != nil {
 		fmt.Fprintf(stderr, "poke: %v\n", err)

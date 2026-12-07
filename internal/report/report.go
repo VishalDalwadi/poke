@@ -228,6 +228,20 @@ func (r *Report) MarkDecisive(stages ...Stage) {
 	}
 }
 
+// MarkFirstFailure marks the first failed finding decisive when the verdict
+// is not reachable, for pipelines that do not track which stage decided.
+func (r *Report) MarkFirstFailure() {
+	if r.Verdict == VerdictReachable {
+		return
+	}
+	for _, f := range r.Findings {
+		if f.Status == StatusFail {
+			r.MarkDecisive(f.Stage)
+			return
+		}
+	}
+}
+
 func severity(s Status) int {
 	switch s {
 	case StatusFail:

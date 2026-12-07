@@ -1,0 +1,93 @@
+{
+  "schema_version": 1,
+  "mode": "listen",
+  "poke_version": "v0.2.0",
+  "probe": {
+    "input": "listen --proto tcp --port 8080",
+    "template": "tcp",
+    "transport": "tcp",
+    "host": "",
+    "port": 8080,
+    "family": "any",
+    "resolve": false,
+    "timeout": "",
+    "success": "poke's marked packets arrive, and this machine answers or forwards them"
+  },
+  "verdict": "reachable",
+  "cause": "poke's tcp packets to port 8080 from 10.1.0.1 arrive and are answered (tcp SYN-ACK)",
+  "findings": [
+    {
+      "stage": "interface",
+      "status": "ok",
+      "confidence": "certain",
+      "summary": "poke's tcp packets to port 8080 from 10.1.0.1 arrived on c0 (8 packets, TTL left up to 63; marked by TCP SYN sequence number and timestamp)",
+      "evidence": {
+        "destination": "10.2.0.2",
+        "flows": [
+          "10.1.0.1:58781 -> 10.2.0.2:8080"
+        ],
+        "interfaces": [
+          "c0"
+        ],
+        "max_ttl_left": 63,
+        "packets": 8,
+        "source": "10.1.0.1"
+      }
+    },
+    {
+      "stage": "firewall",
+      "status": "ok",
+      "confidence": "likely",
+      "summary": "nothing here filtered it: no nftables chain saw the traffic"
+    },
+    {
+      "stage": "kernel",
+      "status": "warn",
+      "confidence": "certain",
+      "summary": "the kernel dropped packets poke sent to tcp port 8080 (4 packets): the kernel freed them without giving a reason",
+      "evidence": {
+        "count": 4,
+        "direction": "in",
+        "interface": "c0",
+        "location": "tcp_v4_rcv",
+        "reason": "NOT_SPECIFIED"
+      }
+    },
+    {
+      "stage": "app",
+      "status": "ok",
+      "confidence": "certain",
+      "summary": "demo-server (pid 7602, /usr/local/bin/demo-server) listens on 10.2.0.2:8080",
+      "evidence": {
+        "addr": "10.2.0.2:8080",
+        "comm": "demo-server",
+        "exe": "/usr/local/bin/demo-server",
+        "pid": 7602,
+        "proto": "tcp"
+      }
+    },
+    {
+      "stage": "app",
+      "status": "ok",
+      "confidence": "certain",
+      "summary": "this machine answered 10.1.0.1 with tcp SYN-ACK via c0"
+    },
+    {
+      "stage": "route",
+      "status": "ok",
+      "confidence": "certain",
+      "summary": "replies to 10.1.0.1 leave via c0, the interface its packets came in on",
+      "evidence": {
+        "arrival_interfaces": [
+          "c0"
+        ],
+        "gateway": "10.2.0.1",
+        "reply_interface": "c0"
+      }
+    }
+  ],
+  "hops": [],
+  "environment": [],
+  "started_at": "2026-12-07T05:00:00Z",
+  "duration_ms": 847.961
+}

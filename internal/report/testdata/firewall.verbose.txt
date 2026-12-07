@@ -1,0 +1,35 @@
+poke 10.9.0.2:5432 · tcp · timeout 1s
+  success: the SYN is answered with a SYN-ACK
+
+  ✓ resolve    10.9.0.2 is an IP address
+  ✓ route      10.9.0.2 dev veth0 src 10.9.0.1, on-link (10.9.0.0/24 in table main)
+               interface=veth0 prefix=10.9.0.0/24 protocol=unspec rule="32766: from all lookup main"
+               source=10.9.0.1 table=main type=unicast
+  ? interface
+               ✓ veth0 is up (veth pair, mtu 1500)
+                 admin_up=true carrier=true kind=veth mtu=1500 name=veth0 rp_filter=off state=up
+               ? no ARP entry for the destination (on-link) 10.9.0.2 (unknown)
+                 interface=veth0 next_hop=10.9.0.2 role="destination (on-link)" state=none
+  ✓ virtual    veth veth0 leads to veth1 in this network namespace
+               peer=veth1 peer_up=true
+  ✗ firewall   nftables dropped the outgoing packets to 10.9.0.2:5432: rule `ip daddr 10.9.0.0/24
+               tcp dport 5432 counter packets 6 bytes 360 drop` (table inet filter, chain output,
+               handle 2)
+               backend=nftables chain=output direction=out family=inet handle=2 kind=rule rule="ip
+               daddr 10.9.0.0/24 tcp dport 5432 counter packets 6 bytes 360 drop" table=filter
+               verdict=drop
+  ✗ kernel     the kernel dropped outgoing packets to 10.9.0.2:5432: a netfilter rule (nftables or
+               iptables) dropped them
+               count=1 direction=out location=nft_do_chain reason=NETFILTER_DROP
+  · path       path not probed: sending failed: write ip4 10.9.0.1->10.9.0.2: sendto: operation not
+               permitted (unknown)
+               marked=true probe=tcp/5432 probes_sent=0 send_error="write ip4 10.9.0.1->10.9.0.2:
+               sendto: operation not permitted" source=10.9.0.1:52319
+  · app        no answer from tcp 10.9.0.2:5432 within 978ms (unknown) (expected after the failure
+               above)
+               error="dial tcp 10.9.0.2:5432: i/o timeout"
+
+BLOCKED  the firewall on this machine drops the outgoing packets to 10.9.0.2:5432: rule `ip daddr
+         10.9.0.0/24 tcp dport 5432 counter packets 6 bytes 360 drop` (table inet filter, chain
+         output, handle 2)
+  hint: change or remove it; see it with: nft -a list chain inet filter output

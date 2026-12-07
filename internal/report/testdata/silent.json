@@ -1,0 +1,145 @@
+{
+  "schema_version": 1,
+  "mode": "probe",
+  "poke_version": "v0.2.0",
+  "probe": {
+    "input": "10.2.0.2:443",
+    "template": "tcp",
+    "transport": "tcp",
+    "host": "10.2.0.2",
+    "port": 443,
+    "family": "any",
+    "resolve": false,
+    "timeout": "4s",
+    "success": "the SYN is answered with a SYN-ACK"
+  },
+  "verdict": "unreachable-unknown",
+  "cause": "the traffic goes dark after hop 1 (10.1.0.2): it is dropped on 10.1.0.2 or beyond; dropped elsewhere, no data",
+  "hint": "run poke listen on 10.1.0.2 or the machine after it to see where the traffic stops",
+  "next_command": "poke listen --proto tcp --port 443",
+  "findings": [
+    {
+      "stage": "resolve",
+      "status": "ok",
+      "confidence": "certain",
+      "summary": "10.2.0.2 is an IP address"
+    },
+    {
+      "stage": "route",
+      "status": "ok",
+      "confidence": "certain",
+      "summary": "10.2.0.2 via 10.1.0.2 dev a0 src 10.1.0.1 (0.0.0.0/0 in table main)",
+      "evidence": {
+        "gateway": "10.1.0.2",
+        "interface": "a0",
+        "prefix": "0.0.0.0/0",
+        "protocol": "unspec",
+        "rule": "32766: from all lookup main",
+        "source": "10.1.0.1",
+        "table": "main",
+        "type": "unicast"
+      }
+    },
+    {
+      "stage": "interface",
+      "status": "ok",
+      "confidence": "certain",
+      "summary": "a0 is up (veth pair, mtu 1500)",
+      "evidence": {
+        "admin_up": true,
+        "carrier": true,
+        "kind": "veth",
+        "mtu": 1500,
+        "name": "a0",
+        "rp_filter": "off",
+        "state": "up"
+      }
+    },
+    {
+      "stage": "interface",
+      "status": "ok",
+      "confidence": "certain",
+      "summary": "the gateway 10.1.0.2 is at 4a:43:d5:ef:31:59 (reachable)",
+      "evidence": {
+        "interface": "a0",
+        "mac": "4a:43:d5:ef:31:59",
+        "next_hop": "10.1.0.2",
+        "role": "gateway",
+        "state": "reachable"
+      }
+    },
+    {
+      "stage": "virtual",
+      "status": "ok",
+      "confidence": "certain",
+      "summary": "veth a0 leads to b0 in netns [4026532459]",
+      "evidence": {
+        "namespace": "netns [4026532459]",
+        "peer": "b0",
+        "peer_addrs": [
+          "10.1.0.2/24"
+        ],
+        "peer_up": true
+      }
+    },
+    {
+      "stage": "firewall",
+      "status": "ok",
+      "confidence": "likely",
+      "summary": "nothing here filtered it: no nftables chain saw the traffic"
+    },
+    {
+      "stage": "kernel",
+      "status": "ok",
+      "confidence": "certain",
+      "summary": "no kernel drops on this machine"
+    },
+    {
+      "stage": "path",
+      "status": "fail",
+      "confidence": "unknown",
+      "summary": "last answer from hop 1 (10.1.0.2), nothing beyond it: dropped elsewhere, no data",
+      "evidence": {
+        "last_addr": "10.1.0.2",
+        "last_hop": 1,
+        "marked": true,
+        "probe": "tcp/443",
+        "probes_sent": 18,
+        "silent_from_hop": 2,
+        "source": "10.1.0.1:54969"
+      }
+    },
+    {
+      "stage": "app",
+      "status": "unknown",
+      "confidence": "unknown",
+      "summary": "no answer from tcp 10.2.0.2:443 within 3.982s",
+      "evidence": {
+        "error": "dial tcp 10.2.0.2:443: i/o timeout"
+      }
+    }
+  ],
+  "hops": [
+    {
+      "ttl": 1,
+      "addr": "10.1.0.2",
+      "reply": "time-exceeded",
+      "rtt_ms": 0.091
+    },
+    {
+      "ttl": 2,
+      "reply": "none"
+    },
+    {
+      "ttl": 3,
+      "reply": "none"
+    },
+    {
+      "ttl": 4,
+      "reply": "none"
+    }
+  ],
+  "environment": [],
+  "started_at": "2026-12-07T05:00:00Z",
+  "duration_ms": 4124.566
+}

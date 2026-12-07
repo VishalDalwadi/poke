@@ -39,7 +39,7 @@ func Resolve(ctx context.Context, r Resolver, p *target.Probe) Result {
 				Stage:      report.StageResolve,
 				Status:     report.StatusOK,
 				Confidence: report.ConfidenceCertain,
-				Summary:    fmt.Sprintf("%s is an IP address, nothing to resolve", p.Host),
+				Summary:    fmt.Sprintf("%s is an IP address", p.Host),
 			},
 		}
 	}

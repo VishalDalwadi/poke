@@ -1,0 +1,22 @@
+poke 10.2.0.2:443 · tcp · timeout 4s
+
+  ✓ resolve    10.2.0.2 is an IP address
+  ✓ route      10.2.0.2 via 10.1.0.2 dev a0 src 10.1.0.1 (0.0.0.0/0 in table
+               main)
+  ✓ interface  a0 is up (veth pair, mtu 1500)
+               the gateway 10.1.0.2 is at 4a:43:d5:ef:31:59 (reachable)
+  ✓ virtual    veth a0 leads to b0 in netns [4026532459]
+  ✓ firewall   nothing here filtered it: no nftables chain saw the traffic
+  ✓ kernel     no kernel drops on this machine
+  ✗ path       last answer from hop 1 (10.1.0.2), nothing beyond it: dropped
+               elsewhere, no data
+               1    10.1.0.2  time-exceeded  91µs
+               2-4  *         no answer
+  · app        no answer from tcp 10.2.0.2:443 within 3.982s (expected after the
+               failure above)
+
+UNREACHABLE  the traffic goes dark after hop 1 (10.1.0.2): it is dropped on
+             10.1.0.2 or beyond; dropped elsewhere, no data
+  hint: run poke listen on 10.1.0.2 or the machine after it to see where the
+        traffic stops
+  run:  poke listen --proto tcp --port 443

@@ -3,7 +3,10 @@ package report
 import (
 	"bytes"
 	"encoding/json"
+	"flag"
 	"fmt"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -62,17 +65,96 @@ func TestConsole(t *testing.T) {
 	if err := WriteConsole(&verbose, sample(), ConsoleOptions{Verbose: true}); err != nil {
 		t.Fatal(err)
 	}
-	for _, want := range []string{"poke db:5432", "firewall", "FAIL", "BLOCKED: dropped by rule 42", "hint: remove rule 42", "hop 2", "*"} {
+	for _, want := range []string{"poke db:5432", "✗ firewall", "BLOCKED  dropped by rule 42", "hint: remove rule 42", "2  *", "no answer"} {
 		if !strings.Contains(plain.String(), want) {
 			t.Errorf("console output missing %q:\n%s", want, plain.String())
 		}
 	}
-	if strings.Contains(plain.String(), "handle: 42") {
+	if strings.Contains(plain.String(), "handle=42") {
 		t.Errorf("evidence shown without --verbose:\n%s", plain.String())
 	}
-	for _, want := range []string{"confidence: certain", "chain: output", "handle: 42"} {
+	for _, want := range []string{"chain=output", "handle=42", "success: a SYN-ACK"} {
 		if !strings.Contains(verbose.String(), want) {
 			t.Errorf("verbose output missing %q:\n%s", want, verbose.String())
+		}
+	}
+}
+
+var update = flag.Bool("update", false, "rewrite the golden files in testdata")
+
+// TestConsoleGolden renders reports captured from the network namespace
+// lab (testdata/*.json) and compares them with testdata/*.txt. Run with
+// -update to accept a change.
+func TestConsoleGolden(t *testing.T) {
+	cases := []struct {
+		name     string
+		decisive []Stage
+	}{
+		{"firewall", []Stage{StageFirewall, StageKernel}},
+		{"silent", []Stage{StagePath}},
+		{"tunnel-dropped", []Stage{StageTunnel}},
+		{"tunnel-ok", []Stage{StageApp}},
+		{"container", []Stage{StageApp}},
+		{"listen-fwd-drop", nil},
+		{"listen-dest", nil},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			data, err := os.ReadFile(filepath.Join("testdata", c.name+".json"))
+			if err != nil {
+				t.Fatal(err)
+			}
+			var r Report
+			if err := json.Unmarshal(data, &r); err != nil {
+				t.Fatal(err)
+			}
+			if c.decisive != nil {
+				r.MarkDecisive(c.decisive...)
+			} else {
+				r.MarkFirstFailure()
+			}
+			for _, v := range []struct {
+				suffix string
+				opts   ConsoleOptions
+			}{
+				{".txt", ConsoleOptions{}},
+				{".80col.txt", ConsoleOptions{Width: 80}},
+				{".verbose.txt", ConsoleOptions{Verbose: true, Width: 100}},
+			} {
+				var buf bytes.Buffer
+				if err := WriteConsole(&buf, &r, v.opts); err != nil {
+					t.Fatal(err)
+				}
+				golden := filepath.Join("testdata", c.name+v.suffix)
+				if *update {
+					if err := os.WriteFile(golden, buf.Bytes(), 0o644); err != nil {
+						t.Fatal(err)
+					}
+					continue
+				}
+				want, err := os.ReadFile(golden)
+				if err != nil {
+					t.Fatal(err)
+				}
+				if buf.String() != string(want) {
+					t.Errorf("%s differs (run go test ./internal/report -update to accept):\n%s", golden, buf.String())
+				}
+			}
+		})
+	}
+}
+
+func TestWrapKeepsColour(t *testing.T) {
+	lines := wrap(ansiDim+"one two three four five six seven eight nine ten eleven twelve"+ansiReset, 30, 0, 4)
+	if len(lines) < 2 {
+		t.Fatalf("not wrapped: %q", lines)
+	}
+	for i, l := range lines {
+		if visibleLen(l)+map[bool]int{true: 0, false: 4}[i == 0] > 30 {
+			t.Errorf("line %d too long: %q", i, l)
+		}
+		if i > 0 && !strings.HasPrefix(l, ansiDim) {
+			t.Errorf("line %d lost its colour: %q", i, l)
 		}
 	}
 }

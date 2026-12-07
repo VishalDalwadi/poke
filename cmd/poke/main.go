@@ -10,6 +10,8 @@ import (
 	"os"
 	"runtime/debug"
 
+	"golang.org/x/term"
+
 	"github.com/VishalDalwadi/poke/internal/report"
 )
 
@@ -111,5 +113,21 @@ func output(stdout io.Writer, r *report.Report, asJSON, verbose bool) error {
 	if asJSON {
 		return report.WriteJSON(stdout, r)
 	}
-	return report.WriteConsole(stdout, r, report.ConsoleOptions{Verbose: verbose})
+	return report.WriteConsole(stdout, r, consoleOptions(stdout, verbose))
+}
+
+// consoleOptions wraps and colours the console output when it goes to a
+// terminal. NO_COLOR (https://no-color.org) turns colour off.
+func consoleOptions(stdout io.Writer, verbose bool) report.ConsoleOptions {
+	opts := report.ConsoleOptions{Verbose: verbose}
+	f, ok := stdout.(*os.File)
+	if !ok || !term.IsTerminal(int(f.Fd())) {
+		return opts
+	}
+	if w, _, err := term.GetSize(int(f.Fd())); err == nil && w > 0 {
+		opts.Width = w
+	}
+	_, noColor := os.LookupEnv("NO_COLOR")
+	opts.Color = !noColor && os.Getenv("TERM") != "dumb"
+	return opts
 }

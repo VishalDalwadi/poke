@@ -1,0 +1,24 @@
+poke 10.88.0.2:80 · tcp · timeout 2s
+  success: the SYN is answered with a SYN-ACK
+
+  ✓ resolve    10.88.0.2 is an IP address
+  ✓ route      10.88.0.2 dev br0 src 10.88.0.1, on-link (10.88.0.0/24 in table main)
+               interface=br0 prefix=10.88.0.0/24 protocol=unspec rule="32766: from all lookup main"
+               source=10.88.0.1 table=main type=unicast
+  ✓ interface  br0 is up (bridge, mtu 1500)
+               admin_up=true carrier=true kind=bridge mtu=1500 name=br0 rp_filter=off state=up
+  ✓ virtual    10.88.0.2 is behind port vc1 of bridge br0 (forwarding)
+               br_netfilter_ip6tables=true br_netfilter_iptables=true bridge=br0
+               mac=36:82:97:70:15:19 port=vc1 port_state=forwarding ports=1
+               veth vc1 leads to eth0 in netns of pid 7530 (sleep)
+               namespace="netns of pid 7530" peer=eth0 peer_addrs=10.88.0.2/24 peer_up=true pid=7530
+  ✓ firewall   nothing here filtered it: no nftables chain saw the traffic (likely)
+  ✓ kernel     no kernel drops on this machine
+  ✓ path       the tcp/80 probe reached 10.88.0.2 in 1 hop (syn-ack, 200µs)
+               hop=1 marked=true probe=tcp/80 probes_sent=5 reply=syn-ack rtt_ms=0.2
+               source=10.88.0.1:58541
+               1  10.88.0.2  syn-ack  200µs
+  ✓ app        tcp 10.88.0.2:80 accepted the connection (SYN-ACK in 215µs)
+               connect_ms=0.214 local=10.88.0.1:58832
+
+REACHABLE  tcp 10.88.0.2:80 accepted the connection (SYN-ACK in 215µs)

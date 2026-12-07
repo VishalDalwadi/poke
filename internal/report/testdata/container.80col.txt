@@ -1,0 +1,15 @@
+poke 10.88.0.2:80 · tcp · timeout 2s
+
+  ✓ resolve    10.88.0.2 is an IP address
+  ✓ route      10.88.0.2 dev br0 src 10.88.0.1, on-link (10.88.0.0/24 in table
+               main)
+  ✓ interface  br0 is up (bridge, mtu 1500)
+  ✓ virtual    10.88.0.2 is behind port vc1 of bridge br0 (forwarding)
+               veth vc1 leads to eth0 in netns of pid 7530 (sleep)
+  ✓ firewall   nothing here filtered it: no nftables chain saw the traffic
+  ✓ kernel     no kernel drops on this machine
+  ✓ path       the tcp/80 probe reached 10.88.0.2 in 1 hop (syn-ack, 200µs)
+               1  10.88.0.2  syn-ack  200µs
+  ✓ app        tcp 10.88.0.2:80 accepted the connection (SYN-ACK in 215µs)
+
+REACHABLE  tcp 10.88.0.2:80 accepted the connection (SYN-ACK in 215µs)

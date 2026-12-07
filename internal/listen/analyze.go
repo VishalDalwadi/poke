@@ -49,6 +49,7 @@ func (s *Session) analyze(r *report.Report, events []platform.FirewallEvent, dro
 		r.Verdict = report.VerdictUnreachableUnknown
 		r.Cause = fmt.Sprintf("no poke %s arrived on this machine while it listened: they are dropped before it, or take another path; dropped elsewhere, no data", s.what())
 		r.Hint = "check that poke <target> ran while this listened, and that this machine is on its path (the hops poke <target> lists)"
+		r.MarkFirstFailure()
 		return
 	}
 	var last result
@@ -60,6 +61,7 @@ func (s *Session) analyze(r *report.Report, events []platform.FirewallEvent, dro
 		last = res
 	}
 	r.Verdict, r.Cause, r.Hint, r.NextCommand = last.verdict, last.cause, last.hint, last.next
+	r.MarkFirstFailure()
 }
 
 func (s *Session) isLocal(a netip.Addr) bool {

@@ -1,0 +1,19 @@
+poke listen · tcp to port 5432 · 4s
+
+  ✓ interface  poke's tcp packets to port 5432 from 10.1.0.1 arrived on b0 (18 packets, TTL left up
+               to 10; marked by TCP SYN sequence number and timestamp)
+               destination=10.2.0.2 flows="10.1.0.1:60231 -> 10.2.0.2:5432" interfaces=b0
+               max_ttl_left=10 packets=18 source=10.1.0.1
+  ✗ firewall   nftables dropped the packets poke sent to tcp port 5432: rule `tcp dport 5432 drop`
+               (table inet f, chain pass, handle 2)
+               backend=nftables chain=pass direction=in family=inet handle=2 kind=rule rule="tcp
+               dport 5432 drop" table=f verdict=drop
+  ✗ kernel     the kernel dropped packets poke sent to tcp port 5432 (20 packets): a netfilter rule
+               (nftables or iptables) dropped them
+               count=20 direction=in interface=b0 location=nft_do_chain reason=NETFILTER_DROP
+  ✓ route      route to 10.2.0.2: dev b1 (unicast)
+  ✗ interface  none of the 17 packets that could go on was forwarded
+
+BLOCKED  the firewall on this machine drops the packets poke sent to tcp port 5432: rule `tcp dport
+         5432 drop` (table inet f, chain pass, handle 2)
+  hint: change or remove it; see it with: nft -a list chain inet f pass

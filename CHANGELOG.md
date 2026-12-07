@@ -1,5 +1,18 @@
 # Changelog
 
+## v0.2.0 (unreleased)
+
+Cleaner console output. The JSON output is unchanged (schema version 1).
+
+- One header line, then one line per stage with a mark: ✓ ok, ! warn, ✗ fail, ? unknown, · skipped or only a consequence of the failure.
+- Several findings of one stage are listed under it instead of repeating the stage name; a stage with mixed results gives each finding its own mark.
+- Hops are listed under the path stage, and runs of silent hops fold into one line (`2-4  *  no answer`).
+- Findings that only follow from the deciding failure (an application check that timed out behind a firewall drop, say) are dimmed instead of looking like new problems.
+- The verdict stands in its own block, with `hint:` and `run:` lines under it.
+- On a terminal, long lines wrap to its width with a hanging indent, and marks and the verdict are coloured. `NO_COLOR` turns colour off; piped output is neither wrapped nor coloured.
+- `--verbose` prints evidence as `key=value` pairs and confidence only when it is not certain.
+- `poke listen` no longer repeats how each packet was marked on every line.
+
 ## v0.1.0 (2026-12-07)
 
 First release. Linux has every stage; macOS and Windows builds run the resolve and application checks only.

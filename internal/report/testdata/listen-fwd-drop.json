@@ -1,0 +1,85 @@
+{
+  "schema_version": 1,
+  "mode": "listen",
+  "poke_version": "v0.2.0",
+  "probe": {
+    "input": "listen --proto tcp --port 5432",
+    "template": "tcp",
+    "transport": "tcp",
+    "host": "",
+    "port": 5432,
+    "family": "any",
+    "resolve": false,
+    "timeout": "",
+    "success": "poke's marked packets arrive, and this machine answers or forwards them"
+  },
+  "verdict": "blocked",
+  "cause": "the firewall on this machine drops the packets poke sent to tcp port 5432: rule `tcp dport 5432 drop` (table inet f, chain pass, handle 2)",
+  "hint": "change or remove it; see it with: nft -a list chain inet f pass",
+  "findings": [
+    {
+      "stage": "interface",
+      "status": "ok",
+      "confidence": "certain",
+      "summary": "poke's tcp packets to port 5432 from 10.1.0.1 arrived on b0 (18 packets, TTL left up to 10; marked by TCP SYN sequence number and timestamp)",
+      "evidence": {
+        "destination": "10.2.0.2",
+        "flows": [
+          "10.1.0.1:60231 -> 10.2.0.2:5432"
+        ],
+        "interfaces": [
+          "b0"
+        ],
+        "max_ttl_left": 10,
+        "packets": 18,
+        "source": "10.1.0.1"
+      }
+    },
+    {
+      "stage": "firewall",
+      "status": "fail",
+      "confidence": "certain",
+      "summary": "nftables dropped the packets poke sent to tcp port 5432: rule `tcp dport 5432 drop` (table inet f, chain pass, handle 2)",
+      "evidence": {
+        "backend": "nftables",
+        "chain": "pass",
+        "direction": "in",
+        "family": "inet",
+        "handle": 2,
+        "kind": "rule",
+        "rule": "tcp dport 5432 drop",
+        "table": "f",
+        "verdict": "drop"
+      }
+    },
+    {
+      "stage": "kernel",
+      "status": "fail",
+      "confidence": "certain",
+      "summary": "the kernel dropped packets poke sent to tcp port 5432 (20 packets): a netfilter rule (nftables or iptables) dropped them",
+      "evidence": {
+        "count": 20,
+        "direction": "in",
+        "interface": "b0",
+        "location": "nft_do_chain",
+        "reason": "NETFILTER_DROP"
+      }
+    },
+    {
+      "stage": "route",
+      "status": "ok",
+      "confidence": "certain",
+      "summary": "route to 10.2.0.2: dev b1 (unicast)"
+    },
+    {
+      "stage": "interface",
+      "status": "fail",
+      "confidence": "certain",
+      "summary": "none of the 17 packets that could go on was forwarded"
+    }
+  ],
+  "hops": [],
+  "environment": [],
+  "started_at": "2026-12-07T05:00:00Z",
+  "duration_ms": 3711.213
+}

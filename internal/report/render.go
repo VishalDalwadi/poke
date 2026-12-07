@@ -73,8 +73,8 @@ func WriteConsole(w io.Writer, r *Report, opts ConsoleOptions) error {
 	p.line(0, len(label)+2, p.verdictColor(r.Verdict, label)+"  "+r.Cause)
 	hint, where := r.Hint, ""
 	if r.NextCommand != "" {
-		// A hint that only says where to run the next command is folded
-		// into the run line instead of repeating the command.
+		// A hint that only says where to run the next command gets the
+		// command on a line of its own instead of repeating it.
 		for _, prefix := range []string{"run " + r.NextCommand + " ", "run poke listen "} {
 			if rest, ok := strings.CutPrefix(hint, prefix); ok {
 				hint, where = "", rest
@@ -82,14 +82,17 @@ func WriteConsole(w io.Writer, r *Report, opts ConsoleOptions) error {
 			}
 		}
 	}
-	if hint != "" {
+	switch {
+	case where != "":
+		p.line(2, 8, "hint: run "+where+":")
+		p.line(8, 8, r.NextCommand)
+	case hint != "":
 		p.line(2, 8, "hint: "+hint)
-	}
-	if r.NextCommand != "" {
-		p.line(2, 8, "run:  "+r.NextCommand)
-		if where != "" {
-			p.line(8, 8, where)
+		if r.NextCommand != "" {
+			p.line(2, 8, "run:  "+r.NextCommand)
 		}
+	case r.NextCommand != "":
+		p.line(2, 8, "run:  "+r.NextCommand)
 	}
 	var missing []string
 	for _, req := range r.Environment {

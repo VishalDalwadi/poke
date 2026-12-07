@@ -74,8 +74,8 @@ UNREACHABLE  WireGuard wgc2 sent handshake initiations to peer bbg6685r…
              or beyond; dropped elsewhere, no data. If the handshakes do reach
              the peer, a key mismatch looks the same: WireGuard stays silent to
              handshakes it can't authenticate
-  run:  poke listen --proto udp --port 51820
-        on 10.2.0.2 to see whether the handshakes arrive
+  hint: run on 10.2.0.2 to see whether the handshakes arrive:
+        poke listen --proto udp --port 51820
 ```
 
 Flags: `--proto tcp|udp|icmp`, `-4` / `-6`, `--timeout 5s`, `-v` / `--verbose`, `--json`, `--remote-cmd`, `--no-trace`, `--no-path`, `--dry-run`.

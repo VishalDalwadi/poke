@@ -1,38 +1,62 @@
 name: Release
 
-# Push a tag such as v0.1.0 to build and publish a release. The assets are
-# what install.sh downloads: poke-<os>-<arch>[.exe] and checksums.txt.
+# On every push to main (a merged PR, already tested by ci.yml), publish
+# release v<VERSION> if it doesn't exist yet. To release, bump VERSION and
+# add a CHANGELOG.md section in the PR. Merges that leave VERSION alone
+# publish nothing. The assets are what install.sh downloads:
+# poke-<os>-<arch>[.exe] and checksums.txt.
 on:
   push:
-    tags: ["v*"]
+    branches: [main]
 
 permissions:
   contents: write
 
+concurrency:
+  group: release
+  cancel-in-progress: false
+
 jobs:
   release:
     runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
     steps:
       - uses: actions/checkout@v5
+      - name: Version
+        id: v
+        run: |
+          tag="v$(tr -d '[:space:]' < VERSION)"
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          if gh release view "$tag" >/dev/null 2>&1; then
+            echo "$tag is already released; nothing to do."
+            echo "skip=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          # A tag left over from an earlier attempt must point here.
+          remote=$(git ls-remote --tags origin "refs/tags/$tag" "refs/tags/$tag^{}" | sort -k2 | tail -1 | cut -f1)
+          if [ -n "$remote" ] && [ "$remote" != "$GITHUB_SHA" ]; then
+            echo "::error::tag $tag already exists on commit $remote; delete it (git push origin :refs/tags/$tag) and re-run this workflow"
+            exit 1
+          fi
+          echo "skip=false" >> "$GITHUB_OUTPUT"
       - uses: actions/setup-go@v6
+        if: steps.v.outputs.skip == 'false'
         with:
           go-version-file: go.mod
-      - name: Tools the integration tests use
-        run: sudo apt-get update && sudo apt-get install -y nftables iptables
-      - name: go test (as root)
-        run: sudo env "PATH=$PATH" "GOCACHE=$(go env GOCACHE)" "GOMODCACHE=$(go env GOMODCACHE)" go test ./...
       - name: Build release assets
-        run: make release VERSION="$GITHUB_REF_NAME"
+        if: steps.v.outputs.skip == 'false'
+        run: make release VERSION="${{ steps.v.outputs.tag }}"
       - name: Release notes from CHANGELOG.md
+        if: steps.v.outputs.skip == 'false'
         run: |
-          awk -v tag="$GITHUB_REF_NAME" '
+          awk -v tag="${{ steps.v.outputs.tag }}" '
             /^## / { if (p) exit; p = index($0, "## " tag " ") == 1 || $0 == "## " tag; next }
             p' CHANGELOG.md > notes.md
-          test -s notes.md || echo "poke $GITHUB_REF_NAME" > notes.md
+          test -s notes.md || echo "poke ${{ steps.v.outputs.tag }}" > notes.md
           cat notes.md
-      - name: Publish
-        env:
-          GH_TOKEN: ${{ github.token }}
+      - name: Tag and publish
+        if: steps.v.outputs.skip == 'false'
         run: |
-          gh release create "$GITHUB_REF_NAME" bin/poke-* bin/checksums.txt \
-            --title "poke $GITHUB_REF_NAME" --notes-file notes.md --verify-tag
+          gh release create "${{ steps.v.outputs.tag }}" bin/poke-* bin/checksums.txt \
+            --target "$GITHUB_SHA" --title "poke ${{ steps.v.outputs.tag }}" --notes-file notes.md

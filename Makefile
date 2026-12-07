@@ -11,7 +11,8 @@
 GO      ?= go
 PKG     := ./cmd/poke
 BIN     := bin
-VERSION ?= $(shell git describe --tags --always --dirty 2>/dev/null || echo dev)
+# Releases pass VERSION=v<VERSION file>; local builds say they are not one.
+VERSION ?= v$(strip $(shell cat VERSION 2>/dev/null || echo 0.0.0))-dev
 LDFLAGS := -s -w -X main.version=$(VERSION)
 GOFLAGS := -trimpath
 

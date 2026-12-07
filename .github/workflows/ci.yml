@@ -1,11 +1,18 @@
 name: CI
 
+# Tests run once per change, on the pull request into main, before it can
+# merge. Pushes to branches, to main and tags run nothing here: main only
+# receives what a tested PR brought, and release.yml builds from it.
 on:
-  push:
   pull_request:
+    branches: [main]
 
 permissions:
   contents: read
+
+concurrency:
+  group: ci-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
 
 jobs:
   test:
@@ -29,3 +36,5 @@ jobs:
         run: make release VERSION=ci
       - name: install.sh syntax
         run: sh -n install.sh
+      - name: VERSION file
+        run: grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+$' VERSION || { echo "VERSION must be like 0.1.0"; exit 1; }

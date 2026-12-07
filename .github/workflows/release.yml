@@ -1,0 +1,38 @@
+name: Release
+
+# Push a tag such as v0.1.0 to build and publish a release. The assets are
+# what install.sh downloads: poke-<os>-<arch>[.exe] and checksums.txt.
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: go.mod
+      - name: Tools the integration tests use
+        run: sudo apt-get update && sudo apt-get install -y nftables iptables
+      - name: go test (as root)
+        run: sudo -E env "PATH=$PATH" "GOCACHE=$(go env GOCACHE)" "GOMODCACHE=$(go env GOMODCACHE)" go test ./...
+      - name: Build release assets
+        run: make release VERSION="$GITHUB_REF_NAME"
+      - name: Release notes from CHANGELOG.md
+        run: |
+          awk -v tag="$GITHUB_REF_NAME" '
+            /^## / { if (p) exit; p = index($0, "## " tag " ") == 1 || $0 == "## " tag; next }
+            p' CHANGELOG.md > notes.md
+          test -s notes.md || echo "poke $GITHUB_REF_NAME" > notes.md
+          cat notes.md
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" bin/poke-* bin/checksums.txt \
+            --title "poke $GITHUB_REF_NAME" --notes-file notes.md --verify-tag

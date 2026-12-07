@@ -1,0 +1,18 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://raw.githubusercontent.com/VishalDalwadi/poke/main/docs/schema/doctor-v1.schema.json",
+  "title": "poke doctor result, schema version 1",
+  "description": "Output of `poke doctor --json`.",
+  "type": "object",
+  "required": ["schema_version", "poke_version", "platform", "requirements"],
+  "additionalProperties": false,
+  "properties": {
+    "schema_version": { "const": 1 },
+    "poke_version": { "type": "string" },
+    "platform": { "type": "string", "description": "GOOS/GOARCH, e.g. linux/amd64." },
+    "requirements": {
+      "type": "array",
+      "items": { "$ref": "report-v1.schema.json#/$defs/requirement" }
+    }
+  }
+}

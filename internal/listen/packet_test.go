@@ -73,3 +73,28 @@ func TestParseICMPErrorQuotesPacket(t *testing.T) {
 		t.Fatalf("%+v", p)
 	}
 }
+
+// A marked packet of another protocol belongs to another poke run: a TCP
+// listen must not count a marked ICMP echo or UDP datagram as an arrival.
+func TestMarkedOtherProtocolIgnored(t *testing.T) {
+	ts := []byte{1, 1, 8, 10, 0, 0, 0, 0, 0, 0, 0, 0}
+	binary.BigEndian.PutUint32(ts[4:], marker.SYNTSval)
+	echo := ip4(1, 64, append([]byte{8, 0, 0, 0, 0, 1, 0, 1}, marker.Payload("test")...))
+	udpm := ip4(17, 64, udp(marker.Payload("test")))
+	syn := ip4(6, 64, tcp(tcpSYN, marker.SYNSeq(3), ts, ""))
+	for _, c := range []struct {
+		proto string
+		b     []byte
+		want  bool
+	}{
+		{"tcp", echo, false}, {"tcp", udpm, false}, {"tcp", syn, true},
+		{"udp", syn, false}, {"udp", udpm, true},
+		{"icmp", echo, true}, {"icmp", syn, false},
+	} {
+		p, _ := parse(c.b, false)
+		s := &Session{opts: Options{Proto: c.proto, Port: 5999}}
+		if got := s.markedOther(p); got != c.want {
+			t.Errorf("%s listen, %s packet: markedOther = %v, want %v", c.proto, describe(p), got, c.want)
+		}
+	}
+}

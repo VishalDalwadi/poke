@@ -50,13 +50,16 @@ func NewWG(t *testing.T, ns, home NS, name, addr string, port int, mark uint32, 
 		if err != nil {
 			t.Skipf("can't create a TUN device: %v", err)
 		}
-		w.Dev = device.NewDevice(td, conn.NewDefaultBind(), device.NewLogger(device.LogLevelSilent, ""))
+		w.Dev = device.NewDevice(td, nsBind{Bind: conn.NewDefaultBind(), ns: ns}, device.NewLogger(device.LogLevelSilent, ""))
 		cfg := fmt.Sprintf("private_key=%s\nlisten_port=%d\n", hex.EncodeToString(key[:]), port)
 		if mark != 0 {
 			cfg += fmt.Sprintf("fwmark=%d\n", mark)
 		}
+		// Don't call w.Dev.Up here: wireguard-go follows the TUN link's
+		// state, and an explicit Up now would be undone by the "link
+		// down" event already on its way, then redone when the link
+		// comes up below, leaving a window with no listening socket.
 		Must(t, w.Dev.IpcSet(cfg))
-		Must(t, w.Dev.Up())
 		f, err := ipc.UAPIOpen(name)
 		Must(t, err)
 		l, err := ipc.UAPIListen(name, f)
@@ -81,8 +84,47 @@ func NewWG(t *testing.T, ns, home NS, name, addr string, port int, mark uint32, 
 		Addr(t, ns.H, w.Link, addr)
 	}
 	Must(t, ns.H.LinkSetUp(w.Link))
-	time.Sleep(20 * time.Millisecond)
+	waitBound(t, ns, home, port)
 	return w
+}
+
+// waitBound waits until something holds UDP port in ns: the device has
+// come up and opened its socket.
+func waitBound(t *testing.T, ns, home NS, port int) {
+	t.Helper()
+	deadline := time.Now().Add(5 * time.Second)
+	for {
+		var free bool
+		ns.Do(home, func() {
+			c, err := net.ListenUDP("udp4", &net.UDPAddr{Port: port})
+			if err == nil {
+				c.Close()
+				free = true
+			}
+		})
+		if !free {
+			return
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("WireGuard device in %v did not open UDP port %d", ns, port)
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+}
+
+// nsBind opens wireguard-go's UDP sockets inside the device's namespace.
+// wireguard-go rebinds from its own goroutines, for example when the TUN
+// link goes down and up, and those run on threads in whatever namespace
+// they happen to be: without this the listen port can end up in the wrong
+// namespace, and the peer answers "port unreachable".
+type nsBind struct {
+	conn.Bind
+	ns NS
+}
+
+func (b nsBind) Open(port uint16) (fns []conn.ReceiveFunc, actual uint16, err error) {
+	Go(b.ns, func() { fns, actual, err = b.Bind.Open(port) })()
+	return fns, actual, err
 }
 
 // Public returns the device's public key.

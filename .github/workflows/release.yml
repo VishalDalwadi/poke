@@ -20,7 +20,7 @@ jobs:
       - name: Tools the integration tests use
         run: sudo apt-get update && sudo apt-get install -y nftables iptables
       - name: go test (as root)
-        run: sudo -E env "PATH=$PATH" "GOCACHE=$(go env GOCACHE)" "GOMODCACHE=$(go env GOMODCACHE)" go test ./...
+        run: sudo env "PATH=$PATH" "GOCACHE=$(go env GOCACHE)" "GOMODCACHE=$(go env GOMODCACHE)" go test ./...
       - name: Build release assets
         run: make release VERSION="$GITHUB_REF_NAME"
       - name: Release notes from CHANGELOG.md

@@ -24,7 +24,7 @@ jobs:
       # The integration tests build network namespaces, load eBPF and add
       # nftables rules, so they run as root.
       - name: go test (as root)
-        run: sudo -E env "PATH=$PATH" "GOCACHE=$(go env GOCACHE)" "GOMODCACHE=$(go env GOMODCACHE)" go test ./...
+        run: sudo env "PATH=$PATH" "GOCACHE=$(go env GOCACHE)" "GOMODCACHE=$(go env GOMODCACHE)" go test ./...
       - name: Cross builds
         run: make release VERSION=ci
       - name: install.sh syntax

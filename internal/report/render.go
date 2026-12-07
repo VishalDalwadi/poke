@@ -86,13 +86,15 @@ func WriteConsole(w io.Writer, r *Report, opts ConsoleOptions) error {
 	case where != "":
 		p.line(2, 8, "hint: run "+where+":")
 		p.line(8, 8, r.NextCommand)
+	case r.NextCommand != "":
+		text := "on the next machine on the path, run:"
+		if hint != "" {
+			text = strings.TrimSuffix(hint, ".") + ". Then, " + text
+		}
+		p.line(2, 8, "hint: "+text)
+		p.line(8, 8, r.NextCommand)
 	case hint != "":
 		p.line(2, 8, "hint: "+hint)
-		if r.NextCommand != "" {
-			p.line(2, 8, "run:  "+r.NextCommand)
-		}
-	case r.NextCommand != "":
-		p.line(2, 8, "run:  "+r.NextCommand)
 	}
 	var missing []string
 	for _, req := range r.Environment {

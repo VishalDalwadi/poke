@@ -71,11 +71,25 @@ func WriteConsole(w io.Writer, r *Report, opts ConsoleOptions) error {
 	p.blank()
 	label := verdictLabel(r.Verdict)
 	p.line(0, len(label)+2, p.verdictColor(r.Verdict, label)+"  "+r.Cause)
-	if r.Hint != "" {
-		p.line(2, 8, "hint: "+r.Hint)
+	hint, where := r.Hint, ""
+	if r.NextCommand != "" {
+		// A hint that only says where to run the next command is folded
+		// into the run line instead of repeating the command.
+		for _, prefix := range []string{"run " + r.NextCommand + " ", "run poke listen "} {
+			if rest, ok := strings.CutPrefix(hint, prefix); ok {
+				hint, where = "", rest
+				break
+			}
+		}
+	}
+	if hint != "" {
+		p.line(2, 8, "hint: "+hint)
 	}
 	if r.NextCommand != "" {
 		p.line(2, 8, "run:  "+r.NextCommand)
+		if where != "" {
+			p.line(8, 8, where)
+		}
 	}
 	var missing []string
 	for _, req := range r.Environment {

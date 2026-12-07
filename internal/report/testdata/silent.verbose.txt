@@ -25,5 +25,5 @@ poke 10.2.0.2:443 · tcp · timeout 4s
 
 UNREACHABLE  the traffic goes dark after hop 1 (10.1.0.2): it is dropped on 10.1.0.2 or beyond;
              dropped elsewhere, no data
-  hint: run poke listen on 10.1.0.2 or the machine after it to see where the traffic stops
   run:  poke listen --proto tcp --port 443
+        on 10.1.0.2 or the machine after it to see where the traffic stops

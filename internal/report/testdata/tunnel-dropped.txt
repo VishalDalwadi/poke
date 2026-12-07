@@ -14,5 +14,5 @@ poke 10.99.0.2:9000 · tcp · timeout 4s
   · app        no answer from tcp 10.99.0.2:9000 within 3.973s (expected after the failure above)
 
 UNREACHABLE  WireGuard wgc2 sent handshake initiations to peer bbg6685r… (10.2.0.2:51820) and got no answer (last handshake: never). Outer path: goes dark after hop 1 (10.1.0.2): it is dropped on 10.1.0.2 or beyond; dropped elsewhere, no data. If the handshakes do reach the peer, a key mismatch looks the same: WireGuard stays silent to handshakes it can't authenticate
-  hint: run poke listen --proto udp --port 51820 on 10.2.0.2 to see whether the handshakes arrive
   run:  poke listen --proto udp --port 51820
+        on 10.2.0.2 to see whether the handshakes arrive

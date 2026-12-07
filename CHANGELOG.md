@@ -8,7 +8,7 @@ Cleaner console output. The JSON output is unchanged (schema version 1).
 - Several findings of one stage are listed under it instead of repeating the stage name; a stage with mixed results gives each finding its own mark.
 - Hops are listed under the path stage, and runs of silent hops fold into one line (`2-4  *  no answer`).
 - Findings that only follow from the deciding failure (an application check that timed out behind a firewall drop, say) are dimmed instead of looking like new problems.
-- The verdict stands in its own block, with `hint:` and `run:` lines under it.
+- The verdict stands in its own block, with `hint:` and `run:` lines under it; a hint that only says where to run the command goes under the `run:` line instead of repeating it.
 - On a terminal, long lines wrap to its width with a hanging indent, and marks and the verdict are coloured. `NO_COLOR` turns colour off; piped output is neither wrapped nor coloured.
 - `--verbose` prints evidence as `key=value` pairs and confidence only when it is not certain.
 - `poke listen` no longer repeats how each packet was marked on every line.

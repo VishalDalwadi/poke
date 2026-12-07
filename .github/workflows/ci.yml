@@ -1,22 +1,28 @@
 name: CI
 
-# Tests run once per change, on the pull request into main, before it can
-# merge. Pushes to branches, to main and tags run nothing here: main only
-# receives what a tested PR brought, and release.yml builds from it.
+# One workflow, two jobs:
+#   test     on every pull request into main, and again on the merge to main
+#   release  after test, on main only: when VERSION has no release yet, tag
+#            the merge commit v<VERSION>, build the assets install.sh
+#            downloads (poke-<os>-<arch>[.exe], checksums.txt) and publish
+#            them with that version's CHANGELOG.md section as notes.
+# Branch pushes and tags run nothing. To release, bump VERSION and add a
+# CHANGELOG.md section in the pull request.
 on:
   pull_request:
     branches: [main]
-
-permissions:
-  contents: read
+  push:
+    branches: [main]
 
 concurrency:
-  group: ci-${{ github.event.pull_request.number }}
-  cancel-in-progress: true
+  group: ci-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   test:
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-go@v6
@@ -32,9 +38,55 @@ jobs:
       # nftables rules, so they run as root.
       - name: go test (as root)
         run: sudo env "PATH=$PATH" "GOCACHE=$(go env GOCACHE)" "GOMODCACHE=$(go env GOMODCACHE)" go test ./...
-      - name: Cross builds
-        run: make release VERSION=ci
       - name: install.sh syntax
         run: sh -n install.sh
       - name: VERSION file
         run: grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+$' VERSION || { echo "VERSION must be like 0.1.0"; exit 1; }
+
+  release:
+    needs: test
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v5
+      - name: Version
+        id: v
+        run: |
+          tag="v$(tr -d '[:space:]' < VERSION)"
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          if gh release view "$tag" >/dev/null 2>&1; then
+            echo "$tag is already released; nothing to do."
+            echo "skip=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          # A tag left over from an earlier attempt must point here.
+          remote=$(git ls-remote --tags origin "refs/tags/$tag" "refs/tags/$tag^{}" | sort -k2 | tail -1 | cut -f1)
+          if [ -n "$remote" ] && [ "$remote" != "$GITHUB_SHA" ]; then
+            echo "::error::tag $tag already exists on commit $remote; delete it (git push origin :refs/tags/$tag) and re-run this workflow"
+            exit 1
+          fi
+          echo "skip=false" >> "$GITHUB_OUTPUT"
+      - uses: actions/setup-go@v6
+        if: steps.v.outputs.skip == 'false'
+        with:
+          go-version-file: go.mod
+      - name: Build release assets
+        if: steps.v.outputs.skip == 'false'
+        run: make release VERSION="${{ steps.v.outputs.tag }}"
+      - name: Release notes from CHANGELOG.md
+        if: steps.v.outputs.skip == 'false'
+        run: |
+          awk -v tag="${{ steps.v.outputs.tag }}" '
+            /^## / { if (p) exit; p = index($0, "## " tag " ") == 1 || $0 == "## " tag; next }
+            p' CHANGELOG.md > notes.md
+          test -s notes.md || echo "poke ${{ steps.v.outputs.tag }}" > notes.md
+          cat notes.md
+      - name: Tag and publish
+        if: steps.v.outputs.skip == 'false'
+        run: |
+          gh release create "${{ steps.v.outputs.tag }}" bin/poke-* bin/checksums.txt \
+            --target "$GITHUB_SHA" --title "poke ${{ steps.v.outputs.tag }}" --notes-file notes.md

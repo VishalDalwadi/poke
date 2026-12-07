@@ -86,7 +86,7 @@ poke uninstall
 
 ## Releasing
 
-The `VERSION` file holds the version of the next release, such as `0.1.0`. CI runs the tests on every pull request into `main`. When a merge to `main` carries a `VERSION` that has no release yet, the release workflow tags the merge commit `v<VERSION>`, builds the binaries and `checksums.txt`, and publishes the release with that version's section of [CHANGELOG.md](CHANGELOG.md) as notes. To release, bump `VERSION` and add the changelog section in the same pull request.
+The `VERSION` file holds the version of the next release, such as `0.1.0`. One workflow does both steps. It runs the tests on every pull request into `main` and again on the merge. After the tests pass on `main`, if `VERSION` has no release yet, it tags the merge commit `v<VERSION>`, builds the binaries and `checksums.txt`, and publishes the release with that version's section of [CHANGELOG.md](CHANGELOG.md) as notes. To release, bump `VERSION` and add the changelog section in the same pull request.
 
 ## Design
 

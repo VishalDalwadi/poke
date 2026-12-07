@@ -1,0 +1,254 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://raw.githubusercontent.com/VishalDalwadi/poke/main/docs/schema/report-v1.schema.json",
+  "title": "poke report, schema version 1",
+  "description": "Output of `poke <target> --json` (mode probe) and `poke listen --json` (mode listen). Fields may be added within schema version 1; removing or renaming a field, or changing its type or meaning, bumps schema_version.",
+  "type": "object",
+  "required": [
+    "schema_version",
+    "mode",
+    "poke_version",
+    "probe",
+    "verdict",
+    "cause",
+    "findings",
+    "hops",
+    "environment",
+    "started_at",
+    "duration_ms"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "schema_version": {
+      "const": 1
+    },
+    "mode": {
+      "enum": [
+        "probe",
+        "listen"
+      ]
+    },
+    "poke_version": {
+      "type": "string"
+    },
+    "probe": {
+      "$ref": "#/$defs/probe"
+    },
+    "verdict": {
+      "description": "reachable: success criterion met. blocked: did not get through, cause located. unreachable-unknown: poke knows where it went dark but not why. error: poke could not complete its checks. not-run: dry run, nothing sent.",
+      "enum": [
+        "reachable",
+        "blocked",
+        "unreachable-unknown",
+        "error",
+        "not-run"
+      ]
+    },
+    "cause": {
+      "type": "string",
+      "description": "One sentence explaining the verdict."
+    },
+    "hint": {
+      "type": "string",
+      "description": "What to do next, when poke has a suggestion."
+    },
+    "next_command": {
+      "type": "string",
+      "description": "A command to run elsewhere to learn more, usually poke listen on the next machine."
+    },
+    "findings": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/finding"
+      }
+    },
+    "hops": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/hop"
+      }
+    },
+    "environment": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/requirement"
+      }
+    },
+    "started_at": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "duration_ms": {
+      "type": "number",
+      "minimum": 0
+    }
+  },
+  "$defs": {
+    "status": {
+      "enum": [
+        "ok",
+        "warn",
+        "fail",
+        "unknown",
+        "skipped"
+      ]
+    },
+    "probe": {
+      "type": "object",
+      "required": [
+        "input",
+        "template",
+        "transport",
+        "host",
+        "family",
+        "resolve",
+        "timeout",
+        "success"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "input": {
+          "type": "string",
+          "description": "The target as given on the command line."
+        },
+        "template": {
+          "type": "string",
+          "description": "How poke probes and judges the reply, e.g. tcp, udp, icmp, dns, http, https, ssh."
+        },
+        "transport": {
+          "type": "string",
+          "description": "Protocol on the wire: tcp, udp or icmp (empty in listen mode when not filtered)."
+        },
+        "host": {
+          "type": "string",
+          "description": "Name or address to reach. In listen mode, the --from address, or empty."
+        },
+        "port": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 65535
+        },
+        "family": {
+          "enum": [
+            "any",
+            "ipv4",
+            "ipv6"
+          ]
+        },
+        "resolve": {
+          "type": "boolean"
+        },
+        "timeout": {
+          "type": "string",
+          "description": "Go duration syntax, e.g. 5s. Empty in listen mode without --timeout."
+        },
+        "success": {
+          "type": "string"
+        },
+        "options": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "finding": {
+      "type": "object",
+      "required": [
+        "stage",
+        "status",
+        "confidence",
+        "summary"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "stage": {
+          "enum": [
+            "parse",
+            "resolve",
+            "route",
+            "interface",
+            "tunnel",
+            "virtual",
+            "firewall",
+            "kernel",
+            "path",
+            "app"
+          ]
+        },
+        "status": {
+          "$ref": "#/$defs/status"
+        },
+        "confidence": {
+          "description": "certain: observed directly. likely: strong inference. unknown: poke cannot tell.",
+          "enum": [
+            "certain",
+            "likely",
+            "unknown"
+          ]
+        },
+        "summary": {
+          "type": "string"
+        },
+        "evidence": {
+          "type": "object",
+          "description": "Structured data behind the summary. Keys are snake_case; the keys of each finding are not part of the frozen schema."
+        }
+      }
+    },
+    "hop": {
+      "type": "object",
+      "required": [
+        "ttl",
+        "reply"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "ttl": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 255
+        },
+        "addr": {
+          "type": "string"
+        },
+        "reply": {
+          "type": "string",
+          "description": "What came back, e.g. none, time-exceeded, syn-ack, rst, udp-reply, echo-reply, port-unreachable, admin-prohibited, packet-too-big. New values may be added."
+        },
+        "rtt_ms": {
+          "type": "number",
+          "minimum": 0
+        }
+      }
+    },
+    "requirement": {
+      "type": "object",
+      "required": [
+        "name",
+        "status",
+        "summary"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "type": "string",
+          "pattern": "^[a-z0-9_]+$"
+        },
+        "status": {
+          "$ref": "#/$defs/status"
+        },
+        "summary": {
+          "type": "string"
+        },
+        "degrades": {
+          "type": "string"
+        },
+        "fix": {
+          "type": "string"
+        }
+      }
+    }
+  }
+}

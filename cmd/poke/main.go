@@ -32,7 +32,7 @@ func run(args []string, stdout, stderr io.Writer) int {
 			return runInstall(args[1:], stdout, stderr)
 		case "uninstall":
 			return runUninstall(args[1:], stdout, stderr)
-		case "version":
+		case "version", "--version", "-version", "-V":
 			fmt.Fprintf(stdout, "poke %s\n", pokeVersion())
 			return 0
 		case "help":
@@ -68,7 +68,7 @@ func pokeVersion() string {
 	if version != "" {
 		return version
 	}
-	if info, ok := debug.ReadBuildInfo(); ok && info.Main.Version != "" {
+	if info, ok := debug.ReadBuildInfo(); ok && info.Main.Version != "" && info.Main.Version != "(devel)" {
 		return info.Main.Version
 	}
 	return "dev"

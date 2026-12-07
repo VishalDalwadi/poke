@@ -1,0 +1,31 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: go.mod
+      - name: Tools the integration tests use
+        run: sudo apt-get update && sudo apt-get install -y nftables iptables
+      - name: gofmt
+        run: test -z "$(gofmt -l .)" || { gofmt -l .; exit 1; }
+      - name: go vet
+        run: go vet ./...
+      # The integration tests build network namespaces, load eBPF and add
+      # nftables rules, so they run as root.
+      - name: go test (as root)
+        run: sudo -E env "PATH=$PATH" "GOCACHE=$(go env GOCACHE)" "GOMODCACHE=$(go env GOMODCACHE)" go test ./...
+      - name: Cross builds
+        run: make release VERSION=ci
+      - name: install.sh syntax
+        run: sh -n install.sh

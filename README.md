@@ -4,7 +4,21 @@
 
 Give it a target and it works out what to send and how, walks the path from your machine outwards (DNS, route, interface, WireGuard tunnel, local firewall, each hop, the application), and tells you where and why traffic stops. When it can't know, it says so.
 
-> Status: early development, Linux first. Today poke resolves the target and runs the end-to-end check for each protocol (TCP connect, UDP reply, ICMP echo, DNS NOERROR, HTTP 2xx, SSH banner), checks the local path on Linux (route after policy rules, source address, egress interface, next-hop ARP/NDP, reverse path filter), and traces the probe through this machine's firewall and kernel: the nftables or iptables-nft rule or chain policy that dropped it, the kernel's own drop reason (via eBPF), and conntrack state and NAT. A hop-by-hop path probe sends the real protocol to the real port with increasing TTL and names the hop that rejected the traffic, or the last hop that answered before it went dark. When the traffic leaves through WireGuard (kernel or userspace), poke checks which peer's AllowedIPs carry it, the endpoint and handshake, probes the outer path to the endpoint hop by hop from WireGuard's own port and fwmark, and compares the tunnel MTU with the outer path MTU. `poke listen --proto tcp --port 5432` on a router or the destination watches for poke's marked packets and says what that machine did with them: forwarded them (and how NAT rewrote them), answered them and which process listens, or dropped them and which rule or kernel check did it. When the next hop sits behind a bridge, veth or macvlan (Docker and other containers), poke names the bridge port and the container's namespace and processes (with the Docker container name when the Docker socket is readable), and reports a port in a non-forwarding STP state, a container interface that is down, or a macvlan child the parent cannot reach. `--dry-run` explains what the later stages will check. `poke doctor` lists what poke can and cannot see on this machine. See [docs/plan.md](docs/plan.md).
+> Status: v0.1.0, the first release. Every stage runs on Linux. The macOS and Windows builds resolve the target and run the end-to-end protocol check; the local path, firewall, tunnel and path stages say they are not supported there yet.
+
+## What it checks
+
+1. **Resolve**: which resolver answered, what, and which address poke picked.
+2. **Local path**: the route after policy rules, source address, egress interface and its state, the next hop's ARP/NDP entry, reverse path filtering.
+3. **WireGuard**: which peer's AllowedIPs carry the traffic, the endpoint and handshake, the outer path to the endpoint hop by hop from WireGuard's own port and fwmark, and the tunnel MTU against the outer path MTU. Kernel and userspace WireGuard.
+4. **Bridges, veth and macvlan** (Docker and other containers): the bridge port and its STP state, the container's namespace and processes (with the Docker name when the Docker socket is readable), a container interface that is down, a macvlan child its parent cannot reach.
+5. **Firewall and kernel**: the nftables or iptables-nft rule or chain policy that dropped the traffic, the kernel's own drop reason (via eBPF), conntrack state and NAT.
+6. **Path**: the real protocol to the real port with increasing TTL. It names the hop that rejected the traffic, or the last hop that answered before it went dark.
+7. **Application**: TCP handshake, UDP reply, ICMP echo, DNS NOERROR, HTTP 2xx, SSH banner.
+
+When the traffic goes dark past this machine, poke prints the `poke listen` command to run on the next machine. `poke listen --proto tcp --port 5432` on a router or the destination watches for poke's marked packets and says what that machine did with them: forwarded them (and how NAT rewrote them), answered them and which process listens, or dropped them and which rule or kernel check did it.
+
+poke needs root, or on Linux the capabilities `poke install` grants (CAP_NET_RAW, CAP_NET_ADMIN, CAP_BPF, CAP_PERFMON). `poke doctor` lists what poke can and cannot see on this machine, and what you lose without it.
 
 ## Usage
 
@@ -31,6 +45,8 @@ Targets:
 Flags: `--proto tcp|udp|icmp`, `-4` / `-6`, `--timeout 5s`, `-v` / `--verbose`, `--json`, `--remote-cmd`, `--no-trace`, `--no-path`, `--dry-run`.
 
 Exit codes: 0 reachable, 1 blocked, 2 unreachable (cause unknown), 3 usage error, 4 missing privileges or not supported.
+
+`--json` prints the full report for scripts. The format is versioned and frozen for 0.x; see [docs/json.md](docs/json.md) and the JSON Schema in [docs/schema](docs/schema).
 
 ## Install
 
@@ -67,6 +83,10 @@ poke uninstall
 ```
 
 `poke install` copies the binary to `~/.local/bin` (`/usr/local/bin` as root, `%LOCALAPPDATA%\Programs\poke` on Windows, or `--dir`). If that directory isn't on your PATH, it adds a marked line to your shell's startup file, or the directory to your user PATH on Windows. Run as root on Linux, it also grants the capabilities poke uses, so later runs don't need sudo. It records what it changed, and `poke uninstall` undoes exactly that.
+
+## Design
+
+[docs/plan.md](docs/plan.md) has the design: pipeline, markers, listen mode and what each stage can and cannot know. Changes are listed in [CHANGELOG.md](CHANGELOG.md).
 
 ## License
 

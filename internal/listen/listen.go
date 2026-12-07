@@ -166,7 +166,12 @@ func (s *Session) Run(ctx context.Context) *report.Report {
 	s.started = time.Now()
 	r := report.New(report.ModeListen, s.opts.PokeVersion)
 	r.StartedAt = s.started.UTC()
-	r.Probe = report.Probe{Input: s.command(), Template: s.opts.Proto, Transport: s.opts.Proto, Port: s.opts.Port}
+	r.Probe = report.Probe{Input: s.command(), Template: s.opts.Proto, Transport: s.opts.Proto, Port: s.opts.Port,
+		Family: "any", Success: "poke's marked packets arrive, and this machine answers or forwards them"}
+	if s.opts.From.IsValid() {
+		r.Probe.Host = s.opts.From.String()
+		r.Probe.Family = map[bool]string{true: "ipv4", false: "ipv6"}[s.opts.From.Unmap().Is4()]
+	}
 	defer func() { r.DurationMillis = float64(time.Since(s.started).Microseconds()) / 1000 }()
 
 	var grace <-chan time.Time

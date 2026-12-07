@@ -1,6 +1,6 @@
 # poke: plan
 
-Status: draft v3 for review (2026-12-06)
+Status: agreed 2026-12-06; milestones 1 to 10 are implemented and released as v0.1.0 (2026-12-07). Known gaps are listed in [CHANGELOG.md](../CHANGELOG.md).
 
 **poke is EXPLAIN ANALYZE for networks.** It explains why traffic to a destination is or isn't getting through, one hop at a time. You give it a target, it works out what to send and how, walks the path from your own machine outwards, and tells you where and why it stops. Where it can't know, it says so. Run in listen mode on a forwarding or destination machine, it tells you whether that traffic is arriving there and what happens to it next.
 
@@ -209,9 +209,9 @@ Expected libraries: `golang.org/x/net`, `github.com/vishvananda/netlink`, `githu
 7. **WireGuard**: inspector and outer-path recursion.
 8. **Listen mode** and `--remote-cmd`.
 9. **Virtual interfaces and NAT**: bridges, veth, Docker networks.
-10. **Release v1**: JSON schema frozen, docs, release builds.
+10. **Release v0.1.0**: JSON schema frozen ([json.md](json.md)), docs, release builds and install script.
 
-After v1: macOS and Windows (Npcap required there, doctor reports it), more tunnel inspectors, `--netns`.
+After v0.1.0: macOS and Windows (Npcap required there, doctor reports it), more tunnel inspectors, `--netns`.
 
 ## 14. Open questions
 
